@@ -3,7 +3,7 @@
 **Put your features in the spotlight.** Build guided tours for iOS, Android and web. Point to a control, scroll it into view and guide someone to the next screen. Cue remembers which tips they’ve seen using the storage you choose.
 
 <p align="center">
-  <img width="31%" src="docs/gallery.png" alt="Cue playground with four interactive examples" />
+  <img width="31%" src="docs/gallery.png" alt="Cue playground with five interactive examples" />
   <picture>
     <source media="(prefers-reduced-motion: no-preference)" srcset="docs/handoff.gif" />
     <img width="31%" src="docs/week.png" alt="A tour opens Tracker, highlights the weekly chart and scrolls down to the daily goal" />
@@ -11,7 +11,7 @@
   <img width="31%" src="docs/style.png" alt="Midnight card highlighting a circular achievement badge" />
 </p>
 
-**Watch the demos** · [Today to Tracker (12s, MP4)](docs/handoff.mp4) · [Three card designs (14s, MP4)](docs/themes.mp4) · [Android screenshot](docs/tracker.png)
+**Watch the demos** · [Today to Tracker (12s, MP4)](docs/handoff.mp4) · [Three card designs (14s, MP4)](docs/themes.mp4) · [Card animations (13s, MP4)](docs/animations.mp4) · [Android screenshot](docs/tracker.png)
 
 ## Run the playground
 
@@ -22,6 +22,7 @@ Use Node 24 and pnpm 10. From this directory run `pnpm install` and choose one o
 | Play intro         | A button starts a two-step tour with `useDirector().replay`.                                                                             |
 | Screen handoff     | Open Tracker, follow the spotlight down to Daily step goal, then choose Done or the next tour. Use Replay both tours to repeat the demo. |
 | Style studio       | Compare Classic, Midnight and a custom card. Toggle the optional Reanimated entrance.                                                    |
+| Animations         | Run the two-step soundcheck. Compare Instant, Fade, Slide and Scale, then change the duration.                                           |
 | Director & storage | Skip, restart, switch stores and reset. Device uses AsyncStorage. Memory lasts until the JS process reloads.                             |
 | JSON & languages   | Choose English or Español. A [local JSON file](example/src/tours.json) stands in for a server response.                                  |
 
@@ -199,6 +200,19 @@ import { CueCard, CueProvider } from 'react-native-cue';
   <Screens />
 </CueProvider>;
 ```
+
+### Animate a card
+
+The [Animations example](example/src/animations.tsx) shows how to supply your own Reanimated wrapper. Choose Quick (140 ms), Default (260 ms) or Slow (600 ms) and watch the code sample change with the controls. The backdrop stays in place while the next target is measured.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: no-preference)" srcset="docs/animations.gif" />
+    <img width="280" src="docs/animations.png" alt="Soundcheck demo comparing the Slide entrance at 260 ms and Scale at 600 ms" />
+  </picture>
+</p>
+
+[Watch Slide and Scale at full resolution (13s, MP4)](docs/animations.mp4)
 
 Cards appear instantly by default. To opt into the 210 ms fade and slide, install [Reanimated and Worklets for your Expo SDK](https://docs.expo.dev/versions/latest/sdk/reanimated/) and use the separate entry.
 

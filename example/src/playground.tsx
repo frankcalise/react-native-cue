@@ -1,3 +1,4 @@
+import { Animations } from './animations';
 import { useEffect, useState } from 'react';
 import { BackHandler, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -29,6 +30,14 @@ const examples = [
     bg: '#ffe9ac',
     color: '#905600',
     Scene: Styles,
+  },
+  {
+    title: 'Animations',
+    icon: 'wind',
+    detail: 'Card entrances, timing & motion',
+    bg: '#dcecff',
+    color: '#245598',
+    Scene: Animations,
   },
   {
     title: 'Director & storage',
@@ -83,7 +92,7 @@ function Home({ open }: { open: (i: number) => void }) {
         <View
           style={[
             s.container,
-            { gap: wide ? 36 : 22, maxWidth: wide ? 1080 : 570, paddingTop: wide ? 52 : 16 },
+            { gap: wide ? 36 : 18, maxWidth: wide ? 1080 : 570, paddingTop: wide ? 52 : 16 },
           ]}
         >
           <View style={s.row}>
@@ -148,7 +157,7 @@ function Home({ open }: { open: (i: number) => void }) {
                 />
               </Spotlight>
             </View>
-            <View style={[{ gap: 11 }, wide && { flex: 1 }]}>
+            <View style={[{ gap: 9 }, wide && { flex: 1 }]}>
               <Text
                 accessibilityRole="header"
                 style={[s.title, { fontSize: 25, marginBottom: 4 }]}
@@ -164,7 +173,7 @@ function Home({ open }: { open: (i: number) => void }) {
                     style={({ pressed }) => [
                       s.panel,
                       s.row,
-                      { gap: 13, padding: 15, borderRadius: 18 },
+                      { gap: 13, padding: wide ? 15 : 12, borderRadius: 18 },
                       pressed && s.pressed,
                     ]}
                   >

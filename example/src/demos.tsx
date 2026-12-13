@@ -302,7 +302,7 @@ export function Journey({ frame }: { frame: Frame }) {
   );
 }
 
-type Frame = (title: string, content: React.ReactNode) => React.ReactNode;
+export type Frame = (title: string, content: React.ReactNode) => React.ReactNode;
 
 export function Styles({ frame }: { frame: Frame }) {
   const [animate, setAnimate] = useState(true);

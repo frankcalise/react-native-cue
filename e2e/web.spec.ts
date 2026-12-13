@@ -118,3 +118,32 @@ test('Next keeps the backdrop and input shield mounted on every frame', async ({
   await expect(dialog).toHaveCount(0);
   await expect(button(page, 'Play intro')).toBeFocused();
 });
+
+test('compares the animation presets and bypasses them with reduced motion', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await button(page, 'Animations').click();
+  await button(page, 'Slow').click();
+  await expect(page.getByText('600 ms')).toBeVisible();
+  const dialog = page.getByRole('dialog');
+  for (const preset of ['Fade', 'Slide', 'Scale', 'Instant']) {
+    await button(page, preset).click();
+    await button(page, 'Play animation').click();
+    await expect(dialog).toHaveAccessibleName('Read the waveform');
+    const duration = await dialog.evaluate((el) =>
+      el.getAnimations({ subtree: true }).map((anim) => anim.effect?.getTiming().duration),
+    );
+    if (preset === 'Instant') expect(duration).toHaveLength(0);
+    else expect(duration).toContain(600);
+    await button(page, 'Next').click();
+    await expect(dialog).toHaveAccessibleName('Listen back');
+    await button(page, 'Done').click();
+  }
+  await button(page, 'Scale').click();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.getByText(/All cards appear instantly/)).toBeVisible();
+  await button(page, 'Play animation').click();
+  await expect(dialog).toHaveAccessibleName('Read the waveform');
+  expect(await dialog.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+});
