@@ -211,7 +211,12 @@ export function CueProvider({
   const context = useMemo(() => ({ cue, setAnchor, refresh }), [cue, refresh]);
 
   useLayoutEffect(() => {
-    if (!anchor || !cue || anchor.cue !== cue) return;
+    if (!anchor || !cue || anchor.cue !== cue) {
+      // A handoff can briefly unregister one target before the next mounts.
+      // Let layout effects register it, but never block on a missing target.
+      const clear = requestAnimationFrame(() => setFrame(undefined));
+      return () => cancelAnimationFrame(clear);
+    }
     const { node, scroll, padding, radius } = anchor;
     let request: number;
     let previous: Bounds | undefined;
@@ -250,36 +255,41 @@ export function CueProvider({
     request = requestAnimationFrame(measure);
     return () => cancelAnimationFrame(request);
   }, [anchor, cue, layout, width, height, fontScale]);
-  const bounds = frame && frame.anchor === anchor && anchor.cue === cue ? frame : undefined;
+  // Present geometry and card content together. Keep the last measured step
+  // (including its input shield) until the next frame is ready to replace it.
+  const bounds = frame;
+  const presented = bounds?.anchor.cue;
   const position = usePlacement(bounds);
   const visible = !!position;
   // The previous button's handlers must not advance a new step on a double tap.
   const skip = useCallback(() => {
-    if (director.getState().active === cue) director.skip();
-  }, [cue, director]);
+    if (director.getState().active === presented) director.skip();
+  }, [presented, director]);
   const copy = { ...defaultLabels, ...labels };
-  const props: CardProps | undefined = cue && {
-    ...cue,
+  const props: CardProps | undefined = presented && {
+    ...presented,
     theme: { ...defaultTheme, ...theme },
-    title: translate(cue.step.title),
-    body: translate(cue.step.body),
-    progress: copy.progress(cue.index + 1, cue.tour.steps.length),
-    nextLabel: !cue.upcoming
+    title: translate(presented.step.title),
+    body: translate(presented.step.body),
+    progress: copy.progress(presented.index + 1, presented.tour.steps.length),
+    nextLabel: !presented.upcoming
       ? copy.done
-      : cue.step.nextLabel
-        ? translate(cue.step.nextLabel)
-        : (cue.upcoming.screen ?? 'default') === screen
+      : presented.step.nextLabel
+        ? translate(presented.step.nextLabel)
+        : (presented.upcoming.screen ?? 'default') === (presented.step.screen ?? 'default')
           ? copy.next
-          : copy.open(cue.upcoming.screen ?? 'default'),
+          : copy.open(presented.upcoming.screen ?? 'default'),
     skipLabel: copy.skip,
-    followUpLabel: cue.followUp && copy.followUp(translate(cue.followUp.title)),
+    followUpLabel: presented.followUp && copy.followUp(translate(presented.followUp.title)),
     skip,
-    dismiss: director.dismiss,
+    dismiss: () => {
+      if (director.getState().active === presented) director.dismiss();
+    },
     next: () => {
-      if (director.getState().active === cue) director.next();
+      if (director.getState().active === presented) director.next();
     },
     continueTour: () => {
-      if (director.getState().active === cue) director.continueTour();
+      if (director.getState().active === presented) director.continueTour();
     },
   };
   return (
@@ -298,7 +308,6 @@ export function CueProvider({
           </View>
           {position && bounds && props && (
             <Overlay
-              key={JSON.stringify([props.tour.id, props.step.id])}
               bounds={bounds}
               position={position}
               props={props}

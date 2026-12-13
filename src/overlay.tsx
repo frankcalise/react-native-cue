@@ -24,10 +24,11 @@ function useModalFocus(
   content: React.RefObject<React.ComponentRef<typeof View> | null>,
 ) {
   const dialog = useRef<React.ComponentRef<typeof View>>(null);
+  const latestSkip = useRef(skip);
   useLayoutEffect(() => {
     if (Platform.OS !== 'web') {
       const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-        skip();
+        latestSkip.current();
         return true;
       });
       return () => listener.remove();
@@ -45,12 +46,11 @@ function useModalFocus(
           'button:not([disabled]), a[href], [tabindex="0"]',
         ),
       );
-    element.focus({ preventScroll: true });
     background.inert = true;
     function onKey(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault();
-        skip();
+        latestSkip.current();
       }
       if (event.key !== 'Tab') return;
       const buttons = focusable();
@@ -71,7 +71,14 @@ function useModalFocus(
       background.inert = inert;
       if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
-  }, [content, skip]);
+  }, [content]);
+  useLayoutEffect(() => {
+    latestSkip.current = skip;
+    if (Platform.OS === 'web') {
+      const element = dialog.current as unknown as HTMLElement;
+      element.focus({ preventScroll: true });
+    }
+  }, [skip]);
   return dialog;
 }
 
@@ -126,6 +133,7 @@ export function Overlay({
         />
       </Svg>
       <CardContainer
+        key={JSON.stringify([props.tour.id, props.step.id])}
         style={[
           styles.card,
           position.card,

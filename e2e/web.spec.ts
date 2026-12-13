@@ -91,3 +91,30 @@ test('supports custom cards, optional motion and live system changes', async ({ 
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(page.getByText('Fade & slide with Reanimated')).toBeVisible();
 });
+
+test('Next keeps the backdrop and input shield mounted on every frame', async ({ page }) => {
+  await button(page, 'Play intro').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  const sample = await dialog.evaluateHandle((element) => {
+    const mask = element.querySelector('svg path');
+    const frames: boolean[] = [];
+    const state = { frames, done: false };
+    function check() {
+      frames.push(!!mask?.isConnected && !!element.parentElement?.querySelector('[inert]'));
+      if (!state.done) requestAnimationFrame(check);
+    }
+    check();
+    return state;
+  });
+  await button(page, 'Next').click();
+  await expect(dialog).toHaveAccessibleName('Try a screen handoff');
+  const frames = await sample.evaluate((state) => {
+    state.done = true;
+    return state.frames;
+  });
+  expect(frames).not.toContain(false);
+  await button(page, 'Done').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(button(page, 'Play intro')).toBeFocused();
+});
