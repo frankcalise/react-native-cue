@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "tours": [
+    {
+      "id": "reminders",
+      "title": "reminders.title",
+      "steps": [
+        { "id": "time", "target": "alarm", "title": "alarm.title", "body": "alarm.body" },
+        { "id": "days", "target": "repeat", "title": "repeat.title", "body": "repeat.body" }
+      ]
+    }
+  ]
+}

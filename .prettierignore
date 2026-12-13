@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+lib
+dist
+.expo
+coverage
+test-results
+playwright-report

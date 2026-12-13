@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "Cue Playground",
+    "slug": "cue-playground",
+    "version": "1.0.0",
+    "userInterfaceStyle": "light",
+    "ios": { "supportsTablet": true, "bundleIdentifier": "dev.reactnativecue.playground" },
+    "android": { "package": "dev.reactnativecue.playground" }
+  }
+}

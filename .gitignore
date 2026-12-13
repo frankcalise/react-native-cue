@@ -1,0 +1,15 @@
+node_modules/
+lib/
+dist/
+.expo/
+coverage/
+*.tgz
+*.log
+.DS_Store
+example/android/
+example/ios/
+*.tsbuildinfo
+.env*
+test-results/
+playwright-report/
+.pack-test-*/
