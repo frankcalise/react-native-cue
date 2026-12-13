@@ -1,12 +1,17 @@
 # react-native-cue
 
-**Put your features in the spotlight.** Cue guides people through a React Native app one feature at a time. A tour can start when a screen opens, scroll to a control and lead into a second screen. The same components run on iOS, Android and React Native Web.
+**Put your features in the spotlight.** Build guided tours for iOS, Android and web. Point to a control, scroll it into view and guide someone to the next screen. Cue remembers which tips they’ve seen using the storage you choose.
 
-<p>
-  <img width="30%" src="docs/gallery.png" alt="Cue playground on iOS" />
-  <img width="30%" src="docs/style.png" alt="Midnight theme and circular spotlight on iOS" />
-  <img width="30%" src="docs/tracker.png" alt="Tracker after scrolling to the final goal on Android" />
+<p align="center">
+  <img width="31%" src="docs/gallery.png" alt="Cue playground with four interactive examples" />
+  <picture>
+    <source media="(prefers-reduced-motion: no-preference)" srcset="docs/handoff.gif" />
+    <img width="31%" src="docs/week.png" alt="A tour opens Tracker, highlights the weekly chart and scrolls down to the daily goal" />
+  </picture>
+  <img width="31%" src="docs/style.png" alt="Midnight card highlighting a circular achievement badge" />
 </p>
+
+**Watch the demos** · [Today to Tracker (12s, MP4)](docs/handoff.mp4) · [Three card designs (14s, MP4)](docs/themes.mp4) · [Android screenshot](docs/tracker.png)
 
 ## Run the playground
 
@@ -167,6 +172,19 @@ interface CueStorage {
 ```
 
 ## Styling and optional motion
+
+The same two-step tour uses the default card, a Midnight theme and a custom milestone card. The target and progress logic stay the same across all three designs.
+
+<p align="center">
+  <img width="31%" src="docs/classic.png" alt="Classic white card with purple actions" />
+  <picture>
+    <source media="(prefers-reduced-motion: no-preference)" srcset="docs/themes.gif" />
+    <img width="31%" src="docs/style.png" alt="Midnight theme with a gold outline and action button" />
+  </picture>
+  <img width="31%" src="docs/custom.png" alt="Custom gold milestone card with a star and two stacked buttons" />
+</p>
+
+[Watch Style studio with Reanimated transitions (14s, MP4)](docs/themes.mp4)
 
 Override any of `backdrop`, `outline`, `surface`, `text`, `muted`, `accent`, `onAccent`, `cardRadius` and `maxWidth` through `theme`. For a custom layout, `renderCard` receives [CardProps](src/card.tsx) with translated text, progress and actions. Keep all relevant actions accessible in a custom card, including Skip and the optional follow-up.
 
