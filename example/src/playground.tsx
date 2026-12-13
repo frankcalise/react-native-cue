@@ -1,3 +1,4 @@
+import { MovingSpotlight } from 'react-native-cue/reanimated';
 import { Animations } from './animations';
 import { useEffect, useState } from 'react';
 import { BackHandler, Pressable, Text, View, useWindowDimensions } from 'react-native';
@@ -225,7 +226,7 @@ export function Playground() {
   }, [Scene]);
   if (!Scene)
     return (
-      <CueProvider tours={intro} autoStart={false}>
+      <CueProvider tours={intro} autoStart={false} spotlightTransition={MovingSpotlight}>
         <Home open={setScene} />
       </CueProvider>
     );

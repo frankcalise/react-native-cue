@@ -1,5 +1,6 @@
+import { MovingSpotlight } from 'react-native-cue/reanimated';
 import { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Switch, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import Animated, { FadeIn, FadeInDown, ReduceMotion, ZoomIn } from 'react-native-reanimated';
 import {
@@ -10,7 +11,7 @@ import {
   type Tour,
   type Transition,
 } from 'react-native-cue';
-import { Button, Options, Source, gold, ink, s } from './ui';
+import { Button, Options, Source, gold, ink, purple, s } from './ui';
 import type { Frame } from './demos';
 
 const entrances = ['Instant', 'Fade', 'Slide', 'Scale'] as const;
@@ -31,7 +32,7 @@ const tours: Tour[] = [
       {
         id: 'playback',
         title: 'Listen back',
-        body: 'The play button starts your preview. Try another entrance to compare the same two steps.',
+        body: 'The spotlight now frames the play button. Try a different speed to compare the two steps.',
       },
     ],
   },
@@ -94,8 +95,16 @@ function Soundcheck() {
 export function Animations({ frame }: { frame: Frame }) {
   const [effect, setEffect] = useState<(typeof entrances)[number]>('Slide');
   const [speed, setSpeed] = useState<(typeof timings)[number]>('Default');
+  const [moving, setMoving] = useState(true);
   const reduced = useReducedMotion();
   const duration = milliseconds[speed];
+  const animateHole = moving && !reduced;
+  const animateCard = effect !== 'Instant' && !reduced;
+  const spotlightCode = animateHole
+    ? `
+  spotlightTransition={MovingSpotlight}
+  spotlightDuration={${duration}}`
+    : '';
   // Define the wrapper once per configuration. Cue mounts a fresh card at each step.
   const transition = useMemo<Transition | undefined>(() => {
     if (effect === 'Instant') return;
@@ -109,18 +118,35 @@ export function Animations({ frame }: { frame: Frame }) {
     };
   }, [effect, duration]);
   return (
-    <CueProvider tours={tours} autoStart={false} transition={transition}>
+    <CueProvider
+      tours={tours}
+      autoStart={false}
+      transition={transition}
+      spotlightTransition={animateHole ? MovingSpotlight : undefined}
+      spotlightDuration={duration}
+    >
       {frame(
         'Animations',
         <>
           {reduced ? (
             <Text accessibilityLiveRegion="polite" style={s.copy}>
-              Reduced motion is on. All cards appear instantly.
+              Reduced motion is on. All cards appear instantly. The spotlight moves without
+              animation.
             </Text>
           ) : (
             <>
+              <View style={[s.row, { justifyContent: 'space-between' }]}>
+                <Text style={s.heading}>Move spotlight</Text>
+                <Switch
+                  accessibilityLabel="Move spotlight"
+                  trackColor={{ true: purple }}
+                  value={moving}
+                  onValueChange={setMoving}
+                />
+              </View>
+              <Text style={s.label}>CARD ENTRANCE</Text>
               <Options items={entrances} value={effect} onChange={setEffect} />
-              {effect !== 'Instant' && (
+              {(animateCard || animateHole) && (
                 <>
                   <View style={[s.row, { justifyContent: 'space-between' }]}>
                     <Text style={s.heading}>Duration</Text>
@@ -133,11 +159,14 @@ export function Animations({ frame }: { frame: Frame }) {
           )}
           <Soundcheck />
           <Source>
-            {reduced || effect === 'Instant'
-              ? `<CueProvider tours={tours}>
+            {(animateHole
+              ? "import { MovingSpotlight } from\n  'react-native-cue/reanimated'\n\n"
+              : '') +
+              (!animateCard
+                ? `<CueProvider tours={tours}${spotlightCode}>
   <Soundcheck />
 </CueProvider>`
-              : `const entering = ${{ Fade: 'FadeIn', Slide: 'FadeInDown', Scale: 'ZoomIn' }[effect]}
+                : `const entering = ${{ Fade: 'FadeIn', Slide: 'FadeInDown', Scale: 'ZoomIn' }[effect]}
   .duration(${duration})
   .reduceMotion(ReduceMotion.System)
 
@@ -149,9 +178,9 @@ const Entrance = ({ style, children }) => (
 )
 
 <CueProvider tours={tours}
-  transition={Entrance}>
+  transition={Entrance}${spotlightCode}>
   <Soundcheck />
-</CueProvider>`}
+</CueProvider>`)}
           </Source>
         </>,
       )}

@@ -1,4 +1,4 @@
-import { FadeSlide } from 'react-native-cue/reanimated';
+import { FadeSlide, MovingSpotlight } from 'react-native-cue/reanimated';
 import { useState } from 'react';
 import { Text, View, Switch } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
@@ -191,7 +191,7 @@ function JourneyContent({
           replay('first-run');
         }}
       />
-      <Source>{`<CueProvider tours={journey}
+      <Source>{`<CueProvider tours={journey} spotlightTransition={MovingSpotlight}
   storage={AsyncStorage}
   screen={screen}
   onNavigate={setScreen}>
@@ -294,6 +294,7 @@ export function Journey({ frame }: { frame: Frame }) {
       screen={screen}
       onNavigate={setScreen}
       tours={journey}
+      spotlightTransition={MovingSpotlight}
       storage={AsyncStorage}
       namespace="cue.example.journey"
     >

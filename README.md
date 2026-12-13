@@ -11,7 +11,7 @@
   <img width="31%" src="docs/style.png" alt="Midnight card highlighting a circular achievement badge" />
 </p>
 
-**Watch the demos** · [Today to Tracker (12s, MP4)](docs/handoff.mp4) · [Three card designs (14s, MP4)](docs/themes.mp4) · [Card animations (13s, MP4)](docs/animations.mp4) · [Android screenshot](docs/tracker.png)
+**Watch the demos** · [Today to Tracker (12s, MP4)](docs/handoff.mp4) · [Three card designs (14s, MP4)](docs/themes.mp4) · [Spotlight and card animations (13s, MP4)](docs/animations.mp4) · [Android screenshot](docs/tracker.png)
 
 ## Run the playground
 
@@ -22,7 +22,7 @@ Use Node 24 and pnpm 10. From this directory run `pnpm install` and choose one o
 | Play intro         | A button starts a two-step tour with `useDirector().replay`.                                                                             |
 | Screen handoff     | Open Tracker, follow the spotlight down to Daily step goal, then choose Done or the next tour. Use Replay both tours to repeat the demo. |
 | Style studio       | Compare Classic, Midnight and a custom card. Toggle the optional Reanimated entrance.                                                    |
-| Animations         | Run the two-step soundcheck. Compare Instant, Fade, Slide and Scale, then change the duration.                                           |
+| Animations         | Toggle Move spotlight and compare the same two targets with different card entrances and speeds.                                         |
 | Director & storage | Skip, restart, switch stores and reset. Device uses AsyncStorage. Memory lasts until the JS process reloads.                             |
 | JSON & languages   | Choose English or Español. A [local JSON file](example/src/tours.json) stands in for a server response.                                  |
 
@@ -201,9 +201,24 @@ import { CueCard, CueProvider } from 'react-native-cue';
 </CueProvider>;
 ```
 
-### Animate a card
+### Move the spotlight between targets
 
-The [Animations example](example/src/animations.tsx) shows how to supply your own Reanimated wrapper. Choose Quick (140 ms), Default (260 ms) or Slow (600 ms) and watch the code sample change with the controls. The backdrop stays in place while the next target is measured.
+Install [Reanimated and Worklets for your Expo SDK](https://docs.expo.dev/versions/latest/sdk/reanimated/) to opt in. The main entry has no animation dependency. Import the moving cutout from the separate entry.
+
+```tsx
+import { CueProvider } from 'react-native-cue';
+import { MovingSpotlight } from 'react-native-cue/reanimated';
+
+<CueProvider tours={tours} spotlightTransition={MovingSpotlight} spotlightDuration={260}>
+  <Screens />
+</CueProvider>;
+```
+
+The first cutout appears in place. Once the next target is measured, the hole and its outline move and resize together, including their corner radius. Advancing again during the move starts from the current shape. The default duration is 260 ms. Omit `spotlightTransition` or set `spotlightDuration={0}` to snap between targets. Reduced motion disables both the cutout and card transitions.
+
+In the playground, open **Animations**, leave **Move spotlight** on and choose **Instant** for the card. Tap **Play animation**, then **Next** to see the wide waveform highlight shrink into the round play button.
+
+Choose Quick (140 ms), Default (260 ms) or Slow (600 ms) in the [Animations example](example/src/animations.tsx). The duration applies to both effects when enabled. The code sample updates with the controls.
 
 <p align="center">
   <picture>
@@ -214,7 +229,9 @@ The [Animations example](example/src/animations.tsx) shows how to supply your ow
 
 [Watch Slide and Scale at full resolution (13s, MP4)](docs/animations.mp4)
 
-Cards appear instantly by default. To opt into the 210 ms fade and slide, install [Reanimated and Worklets for your Expo SDK](https://docs.expo.dev/versions/latest/sdk/reanimated/) and use the separate entry.
+### Animate a card
+
+Cards appear instantly by default. To opt into the 210 ms fade and slide, pass `transition={FadeSlide}`. You can combine it with `spotlightTransition={MovingSpotlight}` or use it alone.
 
 ```tsx
 import { FadeSlide } from 'react-native-cue/reanimated';

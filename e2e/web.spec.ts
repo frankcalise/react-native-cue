@@ -178,3 +178,72 @@ test('compares the animation presets and bypasses them with reduced motion', asy
   await expect(dialog).toHaveCount(0);
   expect(await motion.evaluate((events) => events.starts)).toBe(expected);
 });
+
+test('the outline follows the cutout through intermediate positions and radii', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await button(page, 'Animations').click();
+  await button(page, 'Instant').click(); // Isolate the spotlight from card animation.
+  await button(page, 'Slow').click();
+  const dialog = page.getByRole('dialog');
+  for (const mode of ['moving', 'disabled', 'reduced']) {
+    if (mode === 'disabled') await page.getByLabel('Move spotlight', { exact: true }).click();
+    if (mode === 'reduced') {
+      await page.getByLabel('Move spotlight', { exact: true }).click();
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect(page.getByText(/All cards appear instantly/)).toBeVisible();
+    }
+    await button(page, 'Play animation').click();
+    const svg = dialog.locator('svg');
+    const samples = await svg.evaluateHandle((element) => {
+      const mask = element.querySelector('path[fill-rule]')!;
+      const ring = element.querySelector<SVGPathElement>('path[stroke]')!;
+      const read = () => {
+        const d = ring.getAttribute('d')!;
+        const { x, y, width, height } = ring.getBBox();
+        return {
+          x,
+          y,
+          width,
+          height,
+          radius: Number(d.match(/A([\d.]+)/)?.[1]),
+          aligned: mask.getAttribute('d')!.endsWith(d),
+        };
+      };
+      const frames = [read()];
+      const observer = new MutationObserver(() => frames.push(read()));
+      observer.observe(ring, { attributes: true, attributeFilter: ['d'] });
+      return { frames, observer };
+    });
+    await button(page, 'Next').click();
+    await expect(dialog).toHaveAccessibleName('Listen back');
+    await expect.poll(() => samples.evaluate(({ frames }) => frames.at(-1)?.radius)).toBe(30);
+    const frames = await samples.evaluate(({ frames, observer }) => {
+      observer.disconnect();
+      return frames;
+    });
+    expect(frames.every((f) => f.aligned)).toBe(true);
+    const start = frames[0],
+      end = frames.at(-1)!;
+    expect(start.radius).toBe(12);
+    expect(end).toMatchObject({ width: 60, height: 60, radius: 30 });
+    const intermediate = frames.filter((f) => f.width < start.width && f.width > end.width);
+    if (mode === 'moving') {
+      expect(intermediate.length).toBeGreaterThan(1);
+      expect(
+        intermediate.some(
+          (f) =>
+            f.y > start.y &&
+            f.y < end.y &&
+            f.height < start.height &&
+            f.height > end.height &&
+            f.radius > 12 &&
+            f.radius < 30,
+        ),
+      ).toBe(true);
+    } else expect(intermediate).toHaveLength(0);
+    await button(page, 'Done').click();
+    await expect(dialog).toHaveCount(0);
+  }
+});

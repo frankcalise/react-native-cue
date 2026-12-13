@@ -2,7 +2,8 @@ import type { Transition } from './motion';
 import { useContext, useLayoutEffect, useRef } from 'react';
 import { BackHandler, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import Svg, { Path, Rect } from 'react-native-svg';
+import Svg from 'react-native-svg';
+import { StaticSpotlight, type SpotlightTransition } from './spotlight';
 import { placement, type Rect as Frame } from './geometry';
 import type { CardProps } from './card';
 import { CueCard } from './card';
@@ -88,6 +89,8 @@ export function Overlay({
   props,
   renderCard,
   transition: CardContainer = View,
+  spotlightTransition: Mask = StaticSpotlight,
+  spotlightDuration = 260,
   content,
 }: {
   bounds: Bounds;
@@ -95,10 +98,12 @@ export function Overlay({
   props: CardProps;
   renderCard?: RenderCard;
   transition?: Transition;
+  spotlightTransition?: SpotlightTransition;
+  spotlightDuration?: number;
   content: React.RefObject<React.ComponentRef<typeof View> | null>;
 }) {
   const dialog = useModalFocus(props.skip, content);
-  const { x, y, width, height } = position.hole;
+  const { x, width, height } = position.hole;
   const { theme } = props;
   const cardWidth = Math.min(theme.maxWidth, bounds.host.width * 0.9);
   const margin = Math.min(bounds.host.width * 0.05, 24);
@@ -106,9 +111,8 @@ export function Overlay({
     margin,
     Math.min(x + (width - cardWidth) / 2, bounds.host.width - cardWidth - margin),
   );
-  const r = Math.min(bounds.radius, width / 2, height / 2);
-  const cutout = `M${x + r} ${y} h${width - 2 * r} q${r} 0 ${r} ${r} v${height - 2 * r}
-    q0 ${r} ${-r} ${r} h${2 * r - width} q${-r} 0 ${-r} ${-r} v${2 * r - height} q0 ${-r} ${r} ${-r} Z`;
+  const radius = Math.min(bounds.radius, width / 2, height / 2);
+  const stepKey = JSON.stringify([props.tour.id, props.step.id]);
   return (
     <View
       ref={dialog}
@@ -118,22 +122,17 @@ export function Overlay({
       onAccessibilityEscape={props.skip}
     >
       <Svg width={bounds.host.width} height={bounds.host.height} pointerEvents="none">
-        <Path
-          d={`M0 0 H${bounds.host.width} V${bounds.host.height} H0 Z ${cutout}`}
-          fill={theme.backdrop}
-          fillRule="evenodd"
-        />
-        <Rect
-          {...position.hole}
-          rx={r}
-          ry={r}
-          stroke={theme.outline}
-          strokeWidth={2}
-          fill="none"
+        <Mask
+          hole={{ ...position.hole, radius }}
+          outerPath={`M0 0H${bounds.host.width}V${bounds.host.height}H0Z`}
+          backdrop={theme.backdrop}
+          outline={theme.outline}
+          stepKey={stepKey}
+          duration={spotlightDuration}
         />
       </Svg>
       <CardContainer
-        key={JSON.stringify([props.tour.id, props.step.id])}
+        key={stepKey}
         style={[
           styles.card,
           position.card,

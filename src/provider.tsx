@@ -1,3 +1,4 @@
+import type { SpotlightTransition } from './spotlight';
 import { useReducedMotion, type Transition } from './motion';
 import {
   createContext,
@@ -152,6 +153,10 @@ export interface CueProviderProps extends DirectorOptions {
   labels?: Partial<CueLabels>;
   renderCard?: RenderCard;
   transition?: Transition;
+  /** Optional SVG cutout transition, independent of the card entrance. */
+  spotlightTransition?: SpotlightTransition;
+  /** Duration in milliseconds. Defaults to 260. */
+  spotlightDuration?: number;
 }
 
 const identity = (value: string) => value;
@@ -172,6 +177,8 @@ export function CueProvider({
   labels,
   renderCard,
   transition,
+  spotlightTransition,
+  spotlightDuration,
 }: CueProviderProps) {
   const reducedMotion = useReducedMotion();
   const host = useRef<Node>(null);
@@ -314,6 +321,8 @@ export function CueProvider({
               content={content}
               renderCard={renderCard}
               transition={reducedMotion ? undefined : transition}
+              spotlightTransition={reducedMotion ? undefined : spotlightTransition}
+              spotlightDuration={spotlightDuration}
             />
           )}
         </View>

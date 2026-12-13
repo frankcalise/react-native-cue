@@ -58,7 +58,8 @@ try {
     'motion.tsx',
     `
  import type {CueProviderProps} from 'react-native-cue';
- import {FadeSlide} from 'react-native-cue/reanimated';
+ import {MovingSpotlight, FadeSlide} from 'react-native-cue/reanimated';
+ export const spotlightTransition:CueProviderProps['spotlightTransition']=MovingSpotlight;
  export const transition:CueProviderProps['transition']=FadeSlide;
  `,
   );
