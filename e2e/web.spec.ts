@@ -127,23 +127,54 @@ test('compares the animation presets and bypasses them with reduced motion', asy
   await button(page, 'Slow').click();
   await expect(page.getByText('600 ms')).toBeVisible();
   const dialog = page.getByRole('dialog');
+  // Observe the whole entrance. A snapshot after Playwright's visibility
+  // check can land before the first animation frame or after cleanup on CI.
+  const motion = await page.evaluateHandle(() => {
+    const events = { starts: 0, durations: [] as number[] };
+    document.addEventListener(
+      'animationstart',
+      (event) => {
+        if (event.target instanceof Element && event.target.closest('[role="dialog"]'))
+          events.starts++;
+      },
+      true,
+    );
+    document.addEventListener(
+      'animationend',
+      (event) => {
+        if (event.target instanceof Element && event.target.closest('[role="dialog"]'))
+          events.durations.push(Math.round(event.elapsedTime * 1000));
+      },
+      true,
+    );
+    return events;
+  });
+  let expected = 0;
   for (const preset of ['Fade', 'Slide', 'Scale', 'Instant']) {
     await button(page, preset).click();
     await button(page, 'Play animation').click();
-    await expect(dialog).toHaveAccessibleName('Read the waveform');
-    const duration = await dialog.evaluate((el) =>
-      el.getAnimations({ subtree: true }).map((anim) => anim.effect?.getTiming().duration),
-    );
-    if (preset === 'Instant') expect(duration).toHaveLength(0);
-    else expect(duration).toContain(600);
-    await button(page, 'Next').click();
-    await expect(dialog).toHaveAccessibleName('Listen back');
-    await button(page, 'Done').click();
+    for (const [title, action] of [
+      ['Read the waveform', 'Next'],
+      ['Listen back', 'Done'],
+    ]) {
+      await expect(dialog).toHaveAccessibleName(title);
+      if (preset !== 'Instant') {
+        expected++;
+        await expect
+          .poll(() => motion.evaluate((events) => events.durations))
+          .toEqual(Array(expected).fill(600));
+      }
+      await button(page, action).click();
+    }
+    await expect(dialog).toHaveCount(0);
+    expect(await motion.evaluate((events) => events.starts)).toBe(expected);
   }
   await button(page, 'Scale').click();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.getByText(/All cards appear instantly/)).toBeVisible();
   await button(page, 'Play animation').click();
   await expect(dialog).toHaveAccessibleName('Read the waveform');
-  expect(await dialog.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await button(page, 'Skip tour').click();
+  await expect(dialog).toHaveCount(0);
+  expect(await motion.evaluate((events) => events.starts)).toBe(expected);
 });
