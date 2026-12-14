@@ -1,43 +1,41 @@
 # react-native-cue
 
+[![npm version](https://img.shields.io/npm/v/react-native-cue)](https://www.npmjs.com/package/react-native-cue)
+[![Check Cue](https://github.com/frankcalise/react-native-cue/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/frankcalise/react-native-cue/actions/workflows/check.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/frankcalise/react-native-cue/blob/main/LICENSE)
+
 **Put your features in the spotlight.** Build guided tours for iOS, Android and web. Point to a control, scroll it into view and guide someone to the next screen. Cue remembers which tips they’ve seen using the storage you choose.
 
 <p align="center">
-  <img width="31%" src="docs/gallery.png" alt="Cue playground with five interactive examples" />
+  <img width="31%" src="https://raw.githubusercontent.com/frankcalise/react-native-cue/main/docs/gallery.png" alt="Cue playground with five interactive examples" />
   <picture>
-    <source media="(prefers-reduced-motion: no-preference)" srcset="docs/handoff.gif" />
-    <img width="31%" src="docs/week.png" alt="A tour opens Tracker, highlights the weekly chart and scrolls down to the daily goal" />
+    <source media="(prefers-reduced-motion: no-preference)" srcset="https://raw.githubusercontent.com/frankcalise/react-native-cue/main/docs/handoff.gif" />
+    <img width="31%" src="https://raw.githubusercontent.com/frankcalise/react-native-cue/main/docs/week.png" alt="A tour opens Tracker, highlights the weekly chart and scrolls down to the daily goal" />
   </picture>
-  <img width="31%" src="docs/style.png" alt="Midnight card highlighting a circular achievement badge" />
+  <img width="31%" src="https://raw.githubusercontent.com/frankcalise/react-native-cue/main/docs/style.png" alt="Midnight card highlighting a circular achievement badge" />
 </p>
 
-**Watch the demos** · [Today to Tracker (12s, MP4)](docs/handoff.mp4) · [Three card designs (14s, MP4)](docs/themes.mp4) · [Spotlight and card animations (11s, MP4)](docs/animations.mp4) · [Android screenshot](docs/tracker.png)
+**Watch the demos** · [Today to Tracker (12s, MP4)](https://github.com/frankcalise/react-native-cue/blob/main/docs/handoff.mp4) · [Three card designs (14s, MP4)](https://github.com/frankcalise/react-native-cue/blob/main/docs/themes.mp4) · [Spotlight and card animations (11s, MP4)](https://github.com/frankcalise/react-native-cue/blob/main/docs/animations.mp4) · [Android screenshot](https://raw.githubusercontent.com/frankcalise/react-native-cue/main/docs/tracker.png)
 
-## Run the playground
+## Installation
 
-Use Node 24 and pnpm 10. From this directory run `pnpm install` and choose one of `pnpm ios`, `pnpm android` or `pnpm web`. The Expo app lives in [example](example). Metro resolves the package to the local source during development.
-
-| Try                | What to look for                                                                                                                         |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Play intro         | A button starts a two-step tour with `useDirector().replay`.                                                                             |
-| Screen handoff     | Open Tracker, follow the spotlight down to Daily step goal, then choose Done or the next tour. Use Replay both tours to repeat the demo. |
-| Style studio       | Compare Classic, Midnight and a custom card. Toggle the optional Reanimated entrance.                                                    |
-| Animations         | Compare a single entrance per tour with an entrance on each step. Slow down the card and spotlight to see how they move.                 |
-| Director & storage | Skip, restart, switch stores and reset. Device uses AsyncStorage. Memory lasts until the JS process reloads.                             |
-| JSON & languages   | Choose English or Español. A [local JSON file](example/src/tours.json) stands in for a server response.                                  |
-
-## Add Cue to an Expo app
-
-This is a local pre-release. Run `pnpm pack` in this repository to produce a tarball. Then in your Expo app run the following commands, adjusting the path to the tarball.
+In an Expo project, run the following command.
 
 ```sh
-npx expo install react-native-svg react-native-safe-area-context
-npm install ../react-native-cue/react-native-cue-0.1.0.tgz
+npx expo install react-native-cue react-native-svg react-native-safe-area-context
 ```
 
-The peer range targets React 19.1+ and React Native 0.82+ with native element geometry APIs. The example uses Expo SDK 58 and React Native 0.88. For Expo web, include `react-dom`, `react-native-web` and `@expo/metro-runtime` in the host app.
+For a bare React Native app, install the same packages with your package manager. Run `npx pod-install` for iOS and rebuild your app if you added native dependencies.
 
-### A first tour
+```sh
+npm install react-native-cue react-native-svg react-native-safe-area-context
+```
+
+Cue targets React 19.1+, React Native 0.82+, React Native SVG 15+ and Safe Area Context 5+. The [Expo playground](https://github.com/frankcalise/react-native-cue/tree/main/example) uses Expo SDK 58 and React Native 0.88. Expo web also needs `react-dom`, `react-native-web` and `@expo/metro-runtime`.
+
+The core package works without Reanimated or a storage library. Add [persistent progress](#inject-progress-storage) or [animated transitions](#move-the-card-and-spotlight-together) when you need them.
+
+## A first tour
 
 Use one full-screen provider above your navigator. Keep the tour array and storage instance stable between renders. Changing configuration identity starts a new session. Cue waits for storage to load before showing a tip.
 
@@ -79,7 +77,7 @@ export default function App() {
 
 A step's `id` records progress. Its optional `target` selects a Spotlight and defaults to `id`. Keep IDs stable when editing copy or changing languages. A new step ID makes that tip eligible again.
 
-### Navigation and ordering
+## Navigation and ordering
 
 Set `screen` from the focused route and use `onNavigate` to request a screen change. The host app owns navigation. Cue waits for the destination screen and its target before rendering the next tip. If multiple mounted tabs use the same target ID, give each Spotlight its own `screen` prop.
 
@@ -117,7 +115,7 @@ const journey: Tour[] = [
 - A visible tip blocks interaction with the content, including inside the cutout. The web dialog traps Tab and restores focus when the original element still exists.
 - `CueScrollView` reveals mounted vertical targets immediately. Virtualized rows must be mounted by your app first. For native modals or portals, keep the provider and the highlighted content in the same view hierarchy. A missing or unmeasurable target leaves the screen interactive.
 
-### React and imperative APIs
+## React and imperative APIs
 
 ```tsx
 import { director, useDirector } from 'react-native-cue';
@@ -177,17 +175,17 @@ interface CueStorage {
 The same two-step tour uses the default card, a Midnight theme and a custom milestone card. The target and progress logic stay the same across all three designs.
 
 <p align="center">
-  <img width="31%" src="docs/classic.png" alt="Classic white card with purple actions" />
+  <img width="31%" src="https://raw.githubusercontent.com/frankcalise/react-native-cue/main/docs/classic.png" alt="Classic white card with purple actions" />
   <picture>
-    <source media="(prefers-reduced-motion: no-preference)" srcset="docs/themes.gif" />
-    <img width="31%" src="docs/style.png" alt="Midnight theme with a gold outline and action button" />
+    <source media="(prefers-reduced-motion: no-preference)" srcset="https://raw.githubusercontent.com/frankcalise/react-native-cue/main/docs/themes.gif" />
+    <img width="31%" src="https://raw.githubusercontent.com/frankcalise/react-native-cue/main/docs/style.png" alt="Midnight theme with a gold outline and action button" />
   </picture>
-  <img width="31%" src="docs/custom.png" alt="Custom gold milestone card with a star and two stacked buttons" />
+  <img width="31%" src="https://raw.githubusercontent.com/frankcalise/react-native-cue/main/docs/custom.png" alt="Custom gold milestone card with a star and two stacked buttons" />
 </p>
 
-[Watch Style studio with Reanimated transitions (14s, MP4)](docs/themes.mp4)
+[Watch Style studio with Reanimated transitions (14s, MP4)](https://github.com/frankcalise/react-native-cue/blob/main/docs/themes.mp4)
 
-Override any of `backdrop`, `outline`, `surface`, `text`, `muted`, `accent`, `onAccent`, `cardRadius` and `maxWidth` through `theme`. For a custom layout, `renderCard` receives [CardProps](src/card.tsx) with translated text, progress and actions. Keep all relevant actions accessible in a custom card, including Skip and the optional follow-up.
+Override any of `backdrop`, `outline`, `surface`, `text`, `muted`, `accent`, `onAccent`, `cardRadius` and `maxWidth` through `theme`. For a custom layout, `renderCard` receives [CardProps](https://github.com/frankcalise/react-native-cue/blob/main/src/card.tsx) with translated text, progress and actions. Keep all relevant actions accessible in a custom card, including Skip and the optional follow-up.
 
 ```tsx
 import { CueCard, CueProvider } from 'react-native-cue';
@@ -203,7 +201,13 @@ import { CueCard, CueProvider } from 'react-native-cue';
 
 ### Move the card and spotlight together
 
-Install [Reanimated and Worklets for your Expo SDK](https://docs.expo.dev/versions/latest/sdk/reanimated/) to opt in. The main entry works without either dependency. Import the effects you want from the separate entry.
+Install [Reanimated 4 and Worklets for your Expo SDK](https://docs.expo.dev/versions/latest/sdk/reanimated/) to opt in.
+
+```sh
+npx expo install react-native-reanimated react-native-worklets
+```
+
+Import the effects you want from the separate entry.
 
 ```tsx
 import { CueProvider } from 'react-native-cue';
@@ -231,16 +235,16 @@ The last three props show the defaults. On the first step, the spotlight appears
 
 Use `MovingSpotlight` alone for a moving cutout and a following card with no entrance. Use `FadeSlide` alone for a 210 ms entrance and a following card with a stationary cutout that jumps to each target. With neither effect, Cue is instant.
 
-In [Animations](example/src/animations.tsx), select **Slow** (600 ms), then **Play animation** and **Next**. Watch the card follow the highlight from the waveform to the play button. Try **Step** with **Scale** to repeat the entrance or **Instant** to isolate the spotlight movement. The code sample updates as you change the controls.
+In [Animations](https://github.com/frankcalise/react-native-cue/blob/main/example/src/animations.tsx), select **Slow** (600 ms), then **Play animation** and **Next**. Watch the card follow the highlight from the waveform to the play button. Try **Step** with **Scale** to repeat the entrance or **Instant** to isolate the spotlight movement. The code sample updates as you change the controls.
 
 <p align="center">
   <picture>
-    <source media="(prefers-reduced-motion: no-preference)" srcset="docs/animations.gif" />
-    <img width="280" src="docs/animations.png" alt="Soundcheck with Tour and Follow selected, showing the waveform and play button" />
+    <source media="(prefers-reduced-motion: no-preference)" srcset="https://raw.githubusercontent.com/frankcalise/react-native-cue/main/docs/animations.gif" />
+    <img width="280" src="https://raw.githubusercontent.com/frankcalise/react-native-cue/main/docs/animations.png" alt="Soundcheck with Tour and Follow selected, showing the waveform and play button" />
   </picture>
 </p>
 
-[Watch the card follow the spotlight at two speeds (11s, MP4)](docs/animations.mp4)
+[Watch the card follow the spotlight at two speeds (11s, MP4)](https://github.com/frankcalise/react-native-cue/blob/main/docs/animations.mp4)
 
 ### Customize the entrance
 
@@ -309,12 +313,38 @@ const tours = await loadTours(
 
 `parseTours(payload, targets)` validates local data synchronously. Schema 1 supports up to 50 tours and 30 steps per tour. Unknown targets and invalid steps discard the containing tour. The first valid occurrence of each tour ID wins. `loadTours` falls back on network or envelope errors and honors an empty list. Fetch once per visit to keep an active flow stable. The host controls caching, timeouts and request policy.
 
-`translate` defaults to the identity function, so plain English strings work as-is. Use translation keys for titles, bodies and local `nextLabel` values. Supply button and counter text through `labels`. The [playground source](example/src/demos.tsx) shows both approaches.
+`translate` defaults to the identity function, so plain English strings work as-is. Use translation keys for titles, bodies and local `nextLabel` values. Supply button and counter text through `labels`. The [playground source](https://github.com/frankcalise/react-native-cue/blob/main/example/src/demos.tsx) shows both approaches.
+
+## Run the playground
+
+Use Node 24 and pnpm 10 to run the examples from a checkout.
+
+```sh
+git clone https://github.com/frankcalise/react-native-cue.git
+cd react-native-cue
+pnpm install --frozen-lockfile
+pnpm ios # or pnpm android or pnpm web
+```
+
+The Expo app lives in [example](https://github.com/frankcalise/react-native-cue/tree/main/example). Metro resolves the package to the local source during development.
+
+| Try                | What to look for                                                                                                                                                  |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Play intro         | A button starts a two-step tour with `useDirector().replay`.                                                                                                      |
+| Screen handoff     | Open Tracker, follow the spotlight down to Daily step goal, then choose Done or the next tour. Use Replay both tours to repeat the demo.                          |
+| Style studio       | Compare Classic, Midnight and a custom card. Toggle the optional Reanimated entrance.                                                                             |
+| Animations         | Compare a single entrance per tour with an entrance on each step. Slow down the card and spotlight to see how they move.                                          |
+| Director & storage | Skip, restart, switch stores and reset. Device uses AsyncStorage. Memory lasts until the JS process reloads.                                                      |
+| JSON & languages   | Choose English or Español. A [local JSON file](https://github.com/frankcalise/react-native-cue/blob/main/example/src/tours.json) stands in for a server response. |
 
 ## Development
 
 - `pnpm check` runs formatting checks, lint, TypeScript, Jest and the [Builder Bob](https://oss.callstack.com/react-native-builder-bob/build) build.
-- `pnpm test:package` packs and installs a local consumer, checks its types and exports Expo bundles for all three platforms while blocking optional dependencies.
+- `pnpm test:package` installs a packed copy of Cue, checks its types and bundles two examples for all three platforms. It runs the first tour from this README with optional dependencies blocked, then tests the Reanimated entry. Pass a tarball path to test an existing release candidate.
 - `pnpm exec playwright install chromium` followed by `pnpm test:web` runs the production web flows. Use `CUE_BROWSER=chrome pnpm test:web` for an existing Chrome install.
 
-This repository has no publishing configuration or open-source license yet.
+See the [changelog](https://github.com/frankcalise/react-native-cue/blob/main/CHANGELOG.md) for release notes.
+
+## License
+
+[MIT](https://github.com/frankcalise/react-native-cue/blob/main/LICENSE) © Frank Calise

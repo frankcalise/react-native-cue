@@ -2,7 +2,20 @@
   "name": "react-native-cue",
   "version": "0.1.0",
   "description": "Accessible spotlight tours for React Native with persistent steps and screen handoffs.",
-  "license": "UNLICENSED",
+  "license": "MIT",
+  "author": "Frank Calise",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/frankcalise/react-native-cue.git"
+  },
+  "homepage": "https://github.com/frankcalise/react-native-cue#readme",
+  "bugs": {
+    "url": "https://github.com/frankcalise/react-native-cue/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "keywords": [
     "react-native",
     "expo",
@@ -28,7 +41,8 @@
   },
   "files": [
     "lib",
-    "src"
+    "src",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "bob build",
