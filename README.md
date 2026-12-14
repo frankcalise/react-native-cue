@@ -11,7 +11,7 @@
   <img width="31%" src="docs/style.png" alt="Midnight card highlighting a circular achievement badge" />
 </p>
 
-**Watch the demos** · [Today to Tracker (12s, MP4)](docs/handoff.mp4) · [Three card designs (14s, MP4)](docs/themes.mp4) · [Spotlight and card animations (14s, MP4)](docs/animations.mp4) · [Android screenshot](docs/tracker.png)
+**Watch the demos** · [Today to Tracker (12s, MP4)](docs/handoff.mp4) · [Three card designs (14s, MP4)](docs/themes.mp4) · [Spotlight and card animations (11s, MP4)](docs/animations.mp4) · [Android screenshot](docs/tracker.png)
 
 ## Run the playground
 
@@ -221,7 +221,7 @@ import { FadeSlide, MovingSpotlight } from 'react-native-cue/reanimated';
 </CueProvider>;
 ```
 
-The last three props show the defaults. On the first step, the spotlight appears in place and `FadeSlide` brings in the card. On **Next**, the card stays mounted and moves only when its placement changes. The built-in card crossfades the title and body while the controls stay in place. The cutout and outline move and resize together. At the end, the overlay fades out.
+The last three props show the defaults. On the first step, the spotlight appears in place and `FadeSlide` brings in the card. On **Next**, the card stays mounted and moves only when its placement changes. The built-in card fades out the current title and body before revealing the next step’s text. The controls stay visible. The cutout and outline move and resize together. At the end, the overlay fades out.
 
 | Prop                | Options                                                                                                                                                 |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -240,7 +240,7 @@ In [Animations](example/src/animations.tsx), select **Slow** (600 ms), then **Pl
   </picture>
 </p>
 
-[Watch the card follow the spotlight at two speeds (14s, MP4)](docs/animations.mp4)
+[Watch the card follow the spotlight at two speeds (11s, MP4)](docs/animations.mp4)
 
 ### Customize the entrance
 

@@ -25,6 +25,7 @@ import type { CardMotion, Transition } from './motion';
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const ease = Easing.bezier(0.77, 0, 0.175, 1);
 
+const fadeEase = Easing.bezier(0.23, 1, 0.32, 1);
 const exit = FadeOut.duration(140).reduceMotion(ReduceMotion.System);
 
 const cardMotion: CardMotion = {
@@ -50,17 +51,20 @@ const cardMotion: CardMotion = {
   },
   Copy({ stepKey, children, duration }) {
     const [firstStep] = useState(stepKey);
-    const fade = Math.min(140, duration);
+    // Let the new copy participate in layout immediately, but keep it
+    // transparent until the outgoing title and body have cleared.
+    const total = Math.min(200, duration);
+    const out = total * 0.4;
+    const incoming = FadeIn.delay(out)
+      .duration(total - out)
+      .easing(fadeEase)
+      .reduceMotion(ReduceMotion.System);
     return (
       <LayoutAnimationConfig skipExiting>
         <Animated.View
           key={stepKey}
-          entering={
-            stepKey === firstStep
-              ? undefined
-              : FadeIn.duration(fade).reduceMotion(ReduceMotion.System)
-          }
-          exiting={FadeOut.duration(fade).reduceMotion(ReduceMotion.System)}
+          entering={stepKey === firstStep ? undefined : incoming}
+          exiting={FadeOut.duration(out).easing(fadeEase).reduceMotion(ReduceMotion.System)}
         >
           {children}
         </Animated.View>

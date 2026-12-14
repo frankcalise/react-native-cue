@@ -314,3 +314,38 @@ test('tour keeps the same card and controls while follow moves to the next targe
     await button(page, 'Done').click();
   }
 });
+
+test('Next fades out the old title and body before revealing the new ones', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await button(page, 'Play intro').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAccessibleName('Start on your cue');
+  const frames = await dialog.evaluateHandle((node) => {
+    const state = { samples: [] as string[][], done: false };
+    // Include Reanimated's temporary exiting copy as well as the new heading.
+    function sample() {
+      const visible = Array.from(node.querySelectorAll('[role="heading"]'))
+        .filter((heading) =>
+          heading.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+        )
+        .map((heading) => heading.textContent!);
+      state.samples.push(visible);
+      if (!state.done) requestAnimationFrame(sample);
+    }
+    sample();
+    return state;
+  });
+  await button(page, 'Next').click();
+  await expect(dialog).toHaveAccessibleName('Try a screen handoff');
+  await expect
+    .poll(() => frames.evaluate((state) => state.samples.at(-1)))
+    .toEqual(['Try a screen handoff']);
+  const samples = await frames.evaluate((state) => {
+    state.done = true;
+    return state.samples;
+  });
+  expect(samples[0]).toEqual(['Start on your cue']);
+  expect(samples.filter((titles) => titles.length > 1)).toEqual([]);
+});
