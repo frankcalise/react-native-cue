@@ -43,7 +43,7 @@ export function createDirector(): Director {
   let state = idle;
   let session: DirectorOptions | undefined;
   let progress = new Map<string, Set<string>>();
-  let pending: { tour: Tour; step: Step } | undefined;
+  let pending: { tour: Tour; step: Step; continued: boolean } | undefined;
   let writes = Promise.resolve();
   let queued: (() => void)[] = [];
 
@@ -86,7 +86,7 @@ export function createDirector(): Director {
     );
   }
 
-  function show(tour?: Tour, step?: Step) {
+  function show(tour?: Tour, step?: Step, continued = false) {
     pending = undefined;
     if (!tour || !step) return publish();
     const screen = route(step);
@@ -96,7 +96,7 @@ export function createDirector(): Director {
         session?.onError?.(new Error(`Cue needs onNavigate to open "${screen}".`));
         return publish();
       }
-      pending = { tour, step };
+      pending = { tour, step, continued };
       publish();
       try {
         navigate(screen);
@@ -108,12 +108,19 @@ export function createDirector(): Director {
     }
     const index = tour.steps.indexOf(step);
     const upcoming = tour.steps.slice(index + 1).find((candidate) => unseen(tour, candidate));
-    publish({ tour, step, index, upcoming, followUp: upcoming ? undefined : eligible(tour) });
+    publish({
+      tour,
+      step,
+      index,
+      continued,
+      upcoming,
+      followUp: upcoming ? undefined : eligible(tour),
+    });
   }
 
   function onArrival() {
     if (pending && route(pending.step) === state.screen)
-      return show(pending.tour, pending.step);
+      return show(pending.tour, pending.step, pending.continued);
     const tour = session?.autoStart !== false ? eligible() : undefined;
     show(tour, tour && firstHere(tour));
   }
@@ -128,7 +135,7 @@ export function createDirector(): Director {
     if (!active) return;
     const { tour, step, upcoming, followUp } = active;
     save(tour, new Set(progress.get(tour.id)).add(step.id));
-    if (upcoming) return show(tour, upcoming);
+    if (upcoming) return show(tour, upcoming, true);
     if (continueTour && followUp) return show(followUp, firstHere(followUp));
     dismiss();
   }

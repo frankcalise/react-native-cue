@@ -32,8 +32,11 @@ test('navigates and reveals offscreen steps in both directions', async ({ page }
   await expect(goal).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 760, height: 560 });
   await expect(goal).toBeInViewport({ ratio: 1 });
+  const mask = await page.getByRole('dialog').locator('svg path').first().elementHandle();
   await button(page, 'Next tour · Personal best').click();
   await expect(page.getByText('12,462 steps')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Your best day');
+  expect(await mask?.evaluate((node) => node.isConnected)).toBe(true);
   await button(page, 'Done').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
@@ -149,8 +152,10 @@ test('compares the animation presets and bypasses them with reduced motion', asy
     );
     return events;
   });
+  await button(page, 'Step').click();
+  await button(page, 'Instant').click();
   let expected = 0;
-  for (const preset of ['Fade', 'Slide', 'Scale', 'Instant']) {
+  for (const preset of ['Fade', 'Slide', 'Scale', 'None']) {
     await button(page, preset).click();
     await button(page, 'Play animation').click();
     for (const [title, action] of [
@@ -158,7 +163,7 @@ test('compares the animation presets and bypasses them with reduced motion', asy
       ['Listen back', 'Done'],
     ]) {
       await expect(dialog).toHaveAccessibleName(title);
-      if (preset !== 'Instant') {
+      if (preset !== 'None') {
         expected++;
         await expect
           .poll(() => motion.evaluate((events) => events.durations))
@@ -169,6 +174,7 @@ test('compares the animation presets and bypasses them with reduced motion', asy
     await expect(dialog).toHaveCount(0);
     expect(await motion.evaluate((events) => events.starts)).toBe(expected);
   }
+  await button(page, 'Step').click();
   await button(page, 'Scale').click();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.getByText(/All cards appear instantly/)).toBeVisible();
@@ -184,8 +190,9 @@ test('the outline follows the cutout through intermediate positions and radii', 
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await button(page, 'Animations').click();
-  await button(page, 'Instant').click(); // Isolate the spotlight from card animation.
+  await button(page, 'None').click();
   await button(page, 'Slow').click();
+  await button(page, 'Instant').click(); // Isolate the spotlight from card animation.
   const dialog = page.getByRole('dialog');
   for (const mode of ['moving', 'disabled', 'reduced']) {
     if (mode === 'disabled') await page.getByLabel('Move spotlight', { exact: true }).click();
@@ -245,5 +252,65 @@ test('the outline follows the cutout through intermediate positions and radii', 
     } else expect(intermediate).toHaveLength(0);
     await button(page, 'Done').click();
     await expect(dialog).toHaveCount(0);
+  }
+});
+
+test('tour keeps the same card and controls while follow moves to the next target', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await button(page, 'Animations').click();
+  await button(page, 'Slow').click();
+  const dialog = page.getByRole('dialog');
+  for (const mode of ['Follow', 'Instant', 'Reduced']) {
+    if (mode === 'Instant') await button(page, 'Instant').click();
+    if (mode === 'Reduced') {
+      await button(page, 'Follow').click();
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect(page.getByText(/All cards appear instantly/)).toBeVisible();
+    }
+    await button(page, 'Play animation').click();
+    await expect(dialog).toHaveAccessibleName('Read the waveform');
+    const sample = await button(page, 'Next').evaluateHandle((button) => {
+      const frame = button
+        .closest('[role="dialog"]')!
+        .querySelector('svg')!.nextElementSibling!;
+      const surface = frame.firstElementChild!;
+      const ys = [frame.getBoundingClientRect().top];
+      const state = { frame, button, surface, ys, done: false };
+      function read() {
+        ys.push(frame.getBoundingClientRect().top);
+        if (!state.done) requestAnimationFrame(read);
+      }
+      read();
+      return state;
+    });
+    await button(page, 'Next').click();
+    await expect(dialog).toHaveAccessibleName('Listen back');
+    await expect(button(page, 'Done')).toBeVisible();
+    await expect
+      .poll(() =>
+        dialog.evaluate((node) =>
+          node.getAnimations({ subtree: true }).some((a) => a.playState === 'running'),
+        ),
+      )
+      .toBe(false);
+    const { ys, connected } = await sample.evaluate((state) => {
+      state.done = true;
+      return {
+        ys: [...state.ys, state.frame.getBoundingClientRect().top],
+        connected: state.surface.isConnected && state.button.isConnected,
+      };
+    });
+    expect(connected).toBe(true);
+    const first = ys[0],
+      last = ys.at(-1)!;
+    expect(Math.abs(last - first), mode).toBeGreaterThan(20);
+    const intermediate = ys.filter(
+      (y) => y > Math.min(first, last) + 1 && y < Math.max(first, last) - 1,
+    );
+    if (mode === 'Follow') expect(intermediate.length).toBeGreaterThan(1);
+    else expect(intermediate).toHaveLength(0);
+    await button(page, 'Done').click();
   }
 });

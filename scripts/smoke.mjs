@@ -58,7 +58,13 @@ try {
     'motion.tsx',
     `
  import type {CueProviderProps} from 'react-native-cue';
- import {MovingSpotlight, FadeSlide} from 'react-native-cue/reanimated';
+ import {MovingSpotlight, FadeSlide, createCardTransition} from 'react-native-cue/reanimated';
+ import {FadeIn} from 'react-native-reanimated';
+ export const motion: Partial<CueProviderProps> = {
+   transition: createCardTransition(FadeIn.duration(180)),
+   cardEntrance: 'tour',
+   cardTransition: 'follow',
+ };
  export const spotlightTransition:CueProviderProps['spotlightTransition']=MovingSpotlight;
  export const transition:CueProviderProps['transition']=FadeSlide;
  `,

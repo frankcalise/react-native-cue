@@ -1,3 +1,4 @@
+import type { CardMotion } from './motion';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ActiveCue, CueActions } from './types';
 
@@ -66,7 +67,22 @@ export function CueCard({
   upcoming,
   followUpLabel,
   continueTour,
-}: CardProps) {
+  step,
+  copyMotion: Copy,
+  duration = 260,
+}: CardProps & { copyMotion?: CardMotion['Copy']; duration?: number }) {
+  const copy = (
+    <>
+      <Text
+        accessibilityRole="header"
+        accessibilityLiveRegion="polite"
+        style={[styles.heading, { color: theme.text }]}
+      >
+        {title}
+      </Text>
+      <Text style={[styles.copy, { color: theme.muted }]}>{body}</Text>
+    </>
+  );
   return (
     <View style={styles.body}>
       <View style={styles.row}>
@@ -82,14 +98,13 @@ export function CueCard({
           </Pressable>
         )}
       </View>
-      <Text
-        accessibilityRole="header"
-        accessibilityLiveRegion="polite"
-        style={[styles.heading, { color: theme.text }]}
-      >
-        {title}
-      </Text>
-      <Text style={[styles.copy, { color: theme.muted }]}>{body}</Text>
+      {Copy ? (
+        <Copy stepKey={step.id} duration={duration}>
+          {copy}
+        </Copy>
+      ) : (
+        copy
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={nextLabel}
@@ -121,6 +136,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    alignContent: 'center',
     alignItems: 'center',
     justifyContent: 'space-between',
     minHeight: 48,

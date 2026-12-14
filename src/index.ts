@@ -15,5 +15,11 @@ export type {
   DirectorState,
   DirectorOptions,
 } from './types';
-export { useReducedMotion, type Transition } from './motion';
+export {
+  useReducedMotion,
+  type Transition,
+  type CardEntrance,
+  type CardTransition,
+  type CardMotion,
+} from './motion';
 export type { SpotlightTransition, SpotlightTransitionProps } from './spotlight';

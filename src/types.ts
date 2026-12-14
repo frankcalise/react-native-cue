@@ -28,6 +28,8 @@ export type ActiveCue = {
   tour: Tour;
   step: Step;
   index: number;
+  /** True when advancing the current tour, including across screens. */
+  continued?: boolean;
   upcoming?: Step;
   followUp?: Tour;
 };

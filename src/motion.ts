@@ -1,7 +1,20 @@
 import { useSyncExternalStore } from 'react';
 import { AccessibilityInfo, type ViewProps } from 'react-native';
 
-export type Transition = React.ComponentType<Pick<ViewProps, 'children' | 'style'>>;
+export type CardEntrance = 'tour' | 'step' | 'none';
+export type CardTransition = 'follow' | 'instant';
+
+type ContainerProps = Pick<ViewProps, 'children' | 'style'>;
+
+// Motion adapters travel with the opt-in components. The core entry never
+// imports Reanimated, even when the app only uses a custom entrance.
+export type CardMotion = {
+  Overlay?: React.ComponentType<ContainerProps>;
+  Layout: React.ComponentType<ContainerProps & { duration: number }>;
+  Copy: React.ComponentType<{ stepKey: string; children: React.ReactNode; duration: number }>;
+};
+
+export type Transition = React.ComponentType<ContainerProps> & { cardMotion?: CardMotion };
 
 // Share one native/media-query listener between providers and custom cards.
 const listeners = new Set<() => void>();

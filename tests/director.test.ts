@@ -46,11 +46,16 @@ it('waits for focused screen, then resumes explicit handoff even in manual mode'
   await ready(d);
   expect(d.getState().active).toBeUndefined();
   d.start('main');
+  expect(d.getState().active?.continued).toBe(false);
   d.next();
   expect(navigate).toHaveBeenCalledWith('Tracker');
   expect(d.getState().active).toBeUndefined();
   d.setScreen('Tracker');
   expect(d.getState().active?.step.id).toBe('b');
+  expect(d.getState().active?.continued).toBe(true);
+  d.dismiss();
+  d.start('main');
+  expect(d.getState().active?.continued).toBe(false);
 });
 
 it('picks by array order, offers the next tour and leaves other screens eligible after Done', async () => {

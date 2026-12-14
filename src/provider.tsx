@@ -1,5 +1,10 @@
 import type { SpotlightTransition } from './spotlight';
-import { useReducedMotion, type Transition } from './motion';
+import {
+  useReducedMotion,
+  type Transition,
+  type CardEntrance,
+  type CardTransition,
+} from './motion';
 import {
   createContext,
   useCallback,
@@ -153,9 +158,13 @@ export interface CueProviderProps extends DirectorOptions {
   labels?: Partial<CueLabels>;
   renderCard?: RenderCard;
   transition?: Transition;
+  /** When to play the configured entrance. Defaults to once per tour. */
+  cardEntrance?: CardEntrance;
+  /** Follow the target with the motion adapter, or snap. Defaults to follow. */
+  cardTransition?: CardTransition;
   /** Optional SVG cutout transition, independent of the card entrance. */
   spotlightTransition?: SpotlightTransition;
-  /** Duration in milliseconds. Defaults to 260. */
+  /** Spotlight and card movement duration in milliseconds. Defaults to 260. */
   spotlightDuration?: number;
 }
 
@@ -177,6 +186,8 @@ export function CueProvider({
   labels,
   renderCard,
   transition,
+  cardEntrance = 'tour',
+  cardTransition = 'follow',
   spotlightTransition,
   spotlightDuration,
 }: CueProviderProps) {
@@ -320,6 +331,8 @@ export function CueProvider({
               props={props}
               content={content}
               renderCard={renderCard}
+              cardEntrance={cardEntrance}
+              cardTransition={cardTransition}
               transition={reducedMotion ? undefined : transition}
               spotlightTransition={reducedMotion ? undefined : spotlightTransition}
               spotlightDuration={spotlightDuration}

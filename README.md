@@ -11,7 +11,7 @@
   <img width="31%" src="docs/style.png" alt="Midnight card highlighting a circular achievement badge" />
 </p>
 
-**Watch the demos** · [Today to Tracker (12s, MP4)](docs/handoff.mp4) · [Three card designs (14s, MP4)](docs/themes.mp4) · [Spotlight and card animations (13s, MP4)](docs/animations.mp4) · [Android screenshot](docs/tracker.png)
+**Watch the demos** · [Today to Tracker (12s, MP4)](docs/handoff.mp4) · [Three card designs (14s, MP4)](docs/themes.mp4) · [Spotlight and card animations (14s, MP4)](docs/animations.mp4) · [Android screenshot](docs/tracker.png)
 
 ## Run the playground
 
@@ -22,7 +22,7 @@ Use Node 24 and pnpm 10. From this directory run `pnpm install` and choose one o
 | Play intro         | A button starts a two-step tour with `useDirector().replay`.                                                                             |
 | Screen handoff     | Open Tracker, follow the spotlight down to Daily step goal, then choose Done or the next tour. Use Replay both tours to repeat the demo. |
 | Style studio       | Compare Classic, Midnight and a custom card. Toggle the optional Reanimated entrance.                                                    |
-| Animations         | Toggle Move spotlight and compare the same two targets with different card entrances and speeds.                                         |
+| Animations         | Compare a single entrance per tour with an entrance on each step. Slow down the card and spotlight to see how they move.                 |
 | Director & storage | Skip, restart, switch stores and reset. Device uses AsyncStorage. Memory lasts until the JS process reloads.                             |
 | JSON & languages   | Choose English or Español. A [local JSON file](example/src/tours.json) stands in for a server response.                                  |
 
@@ -201,47 +201,61 @@ import { CueCard, CueProvider } from 'react-native-cue';
 </CueProvider>;
 ```
 
-### Move the spotlight between targets
+### Move the card and spotlight together
 
-Install [Reanimated and Worklets for your Expo SDK](https://docs.expo.dev/versions/latest/sdk/reanimated/) to opt in. The main entry has no animation dependency. Import the moving cutout from the separate entry.
+Install [Reanimated and Worklets for your Expo SDK](https://docs.expo.dev/versions/latest/sdk/reanimated/) to opt in. The main entry works without either dependency. Import the effects you want from the separate entry.
 
 ```tsx
 import { CueProvider } from 'react-native-cue';
-import { MovingSpotlight } from 'react-native-cue/reanimated';
+import { FadeSlide, MovingSpotlight } from 'react-native-cue/reanimated';
 
-<CueProvider tours={tours} spotlightTransition={MovingSpotlight} spotlightDuration={260}>
+<CueProvider
+  tours={tours}
+  transition={FadeSlide}
+  spotlightTransition={MovingSpotlight}
+  cardEntrance="tour"
+  cardTransition="follow"
+  spotlightDuration={260}
+>
   <Screens />
 </CueProvider>;
 ```
 
-The first cutout appears in place. Once the next target is measured, the hole and its outline move and resize together, including their corner radius. Advancing again during the move starts from the current shape. The default duration is 260 ms. Omit `spotlightTransition` or set `spotlightDuration={0}` to snap between targets. Reduced motion disables both the cutout and card transitions.
+The last three props show the defaults. On the first step, the spotlight appears in place and `FadeSlide` brings in the card. On **Next**, the card stays mounted and moves only when its placement changes. The built-in card crossfades the title and body while the controls stay in place. The cutout and outline move and resize together. At the end, the overlay fades out.
 
-In the playground, open **Animations**, leave **Move spotlight** on and choose **Instant** for the card. Tap **Play animation**, then **Next** to see the wide waveform highlight shrink into the round play button.
+| Prop                | Options                                                                                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cardEntrance`      | `"tour"` plays the configured entrance once, including when you resume partway through. `"step"` remounts the entrance on each step. `"none"` skips it. |
+| `cardTransition`    | `"follow"` animates the measured card layout with the spotlight timing. `"instant"` snaps the card and updates its text immediately.                    |
+| `spotlightDuration` | Movement time in milliseconds. The default is 260. Set it to 0 to disable movement. The entrance has its own timing.                                    |
 
-Choose Quick (140 ms), Default (260 ms) or Slow (600 ms) in the [Animations example](example/src/animations.tsx). The duration applies to both effects when enabled. The code sample updates with the controls.
+Use `MovingSpotlight` alone for a moving cutout and a following card with no entrance. Use `FadeSlide` alone for a 210 ms entrance and a following card with a stationary cutout that jumps to each target. With neither effect, Cue is instant.
+
+In [Animations](example/src/animations.tsx), select **Slow** (600 ms), then **Play animation** and **Next**. Watch the card follow the highlight from the waveform to the play button. Try **Step** with **Scale** to repeat the entrance or **Instant** to isolate the spotlight movement. The code sample updates as you change the controls.
 
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: no-preference)" srcset="docs/animations.gif" />
-    <img width="280" src="docs/animations.png" alt="Soundcheck demo comparing the Slide entrance at 260 ms and Scale at 600 ms" />
+    <img width="280" src="docs/animations.png" alt="Soundcheck with Tour and Follow selected, showing the waveform and play button" />
   </picture>
 </p>
 
-[Watch Slide and Scale at full resolution (13s, MP4)](docs/animations.mp4)
+[Watch the card follow the spotlight at two speeds (14s, MP4)](docs/animations.mp4)
 
-### Animate a card
+### Customize the entrance
 
-Cards appear instantly by default. To opt into the 210 ms fade and slide, pass `transition={FadeSlide}`. You can combine it with `spotlightTransition={MovingSpotlight}` or use it alone.
+To change the effect, define a stable transition outside render or memoize it when its settings change.
 
 ```tsx
-import { FadeSlide } from 'react-native-cue/reanimated';
+import { ReduceMotion, ZoomIn } from 'react-native-reanimated';
+import { createCardTransition } from 'react-native-cue/reanimated';
 
-<CueProvider tours={tours} transition={FadeSlide}>
-  <Screens />
-</CueProvider>;
+const Scale = createCardTransition(ZoomIn.duration(180).reduceMotion(ReduceMotion.System));
 ```
 
-The transition wraps each new card after measurement. A custom `Transition` component receives `children` and `style`. Forward the style so positioning and clipping work. Cue bypasses transitions while the system preference is loading or reduced motion is enabled, including the browser's `prefers-reduced-motion`. Changes apply live. `useReducedMotion()` exposes the same preference for animations inside custom cards. Scrolling always happens without animation.
+Pass `transition={Scale}` to keep the same follow behavior. A custom `Transition` component can also wrap the card directly. Forward its `style` and `children` for sizing and clipping. Pair it with `MovingSpotlight` to enable follow motion. If you supply `renderCard`, you control how the content updates inside the moving card.
+
+Cue bypasses animations while the system preference is loading or reduced motion is enabled, including the browser's `prefers-reduced-motion`. Changes apply live. `useReducedMotion()` exposes the same preference for animations inside custom cards. Scrolling always happens without animation.
 
 ## JSON, OTA and languages
 

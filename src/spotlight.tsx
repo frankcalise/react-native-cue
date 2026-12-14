@@ -1,3 +1,4 @@
+import type { CardMotion } from './motion';
 import { Path } from 'react-native-svg';
 import type { Rect } from './geometry';
 
@@ -11,7 +12,9 @@ export type SpotlightTransitionProps = {
   duration: number;
 };
 
-export type SpotlightTransition = React.ComponentType<SpotlightTransitionProps>;
+export type SpotlightTransition = React.ComponentType<SpotlightTransitionProps> & {
+  cardMotion?: CardMotion;
+};
 
 // The mask and the outline use exactly the same contour, including circles.
 export function spotlightPath({

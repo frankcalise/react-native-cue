@@ -1,20 +1,23 @@
-import { MovingSpotlight } from 'react-native-cue/reanimated';
+import { MovingSpotlight, createCardTransition } from 'react-native-cue/reanimated';
 import { useMemo, useState } from 'react';
 import { Switch, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
-import Animated, { FadeIn, FadeInDown, ReduceMotion, ZoomIn } from 'react-native-reanimated';
+import { FadeIn, FadeInDown, ReduceMotion, ZoomIn } from 'react-native-reanimated';
 import {
   CueProvider,
   Spotlight,
   useDirector,
   useReducedMotion,
   type Tour,
-  type Transition,
+  type CardEntrance,
+  type CardTransition,
 } from 'react-native-cue';
 import { Button, Options, Source, gold, ink, purple, s } from './ui';
 import type { Frame } from './demos';
 
-const entrances = ['Instant', 'Fade', 'Slide', 'Scale'] as const;
+const entrances = ['Fade', 'Slide', 'Scale'] as const;
+const playOn = ['Tour', 'Step', 'None'] as const;
+const positions = ['Follow', 'Instant'] as const;
 const timings = ['Quick', 'Default', 'Slow'] as const;
 const milliseconds = { Quick: 140, Default: 260, Slow: 600 };
 const builders = { Fade: FadeIn, Slide: FadeInDown, Scale: ZoomIn };
@@ -32,7 +35,7 @@ const tours: Tour[] = [
       {
         id: 'playback',
         title: 'Listen back',
-        body: 'The spotlight now frames the play button. Try a different speed to compare the two steps.',
+        body: 'The play button starts the recording at the current position.',
       },
     ],
   },
@@ -42,7 +45,15 @@ function Soundcheck() {
   const { replay } = useDirector();
   return (
     <>
-      <View style={{ backgroundColor: '#301e54', borderRadius: 22, padding: 22, gap: 20 }}>
+      <View
+        style={{
+          backgroundColor: '#301e54',
+          borderRadius: 22,
+          paddingHorizontal: 22,
+          paddingVertical: 16,
+          gap: 12,
+        }}
+      >
         <View style={[s.row, { justifyContent: 'space-between' }]}>
           <Text style={[s.label, { color: gold }]}>SOUNDCHECK</Text>
           <Feather name="headphones" color="white" size={21} />
@@ -94,35 +105,52 @@ function Soundcheck() {
 
 export function Animations({ frame }: { frame: Frame }) {
   const [effect, setEffect] = useState<(typeof entrances)[number]>('Slide');
+  const [when, setWhen] = useState<(typeof playOn)[number]>('Tour');
+  const [position, setPosition] = useState<(typeof positions)[number]>('Follow');
   const [speed, setSpeed] = useState<(typeof timings)[number]>('Default');
   const [moving, setMoving] = useState(true);
   const reduced = useReducedMotion();
   const duration = milliseconds[speed];
-  const animateHole = moving && !reduced;
-  const animateCard = effect !== 'Instant' && !reduced;
-  const spotlightCode = animateHole
-    ? `
-  spotlightTransition={MovingSpotlight}
-  spotlightDuration={${duration}}`
-    : '';
-  // Define the wrapper once per configuration. Cue mounts a fresh card at each step.
-  const transition = useMemo<Transition | undefined>(() => {
-    if (effect === 'Instant') return;
-    const entering = builders[effect].duration(duration).reduceMotion(ReduceMotion.System);
-    return function Entrance({ children, style }) {
-      return (
-        <Animated.View entering={entering} style={style}>
-          {children}
-        </Animated.View>
-      );
-    };
-  }, [effect, duration]);
+  const cardEntrance = when.toLowerCase() as CardEntrance;
+  const cardTransition = position.toLowerCase() as CardTransition;
+  const transition = useMemo(
+    () =>
+      createCardTransition(
+        builders[effect].duration(duration).reduceMotion(ReduceMotion.System),
+      ),
+    [effect, duration],
+  );
+  const builder = { Fade: 'FadeIn', Slide: 'FadeInDown', Scale: 'ZoomIn' }[effect];
+  const showMotion = !reduced && (moving || when !== 'None' || position === 'Follow');
+  const source = showMotion
+    ? `import { ${builder}, ReduceMotion }
+  from 'react-native-reanimated'
+import { createCardTransition${moving ? ',\n  MovingSpotlight' : ''} }
+  from 'react-native-cue/reanimated'
+
+const Entrance = createCardTransition(
+  ${builder}.duration(${duration})
+    .reduceMotion(ReduceMotion.System)
+)
+
+<CueProvider tours={tours}
+  transition={Entrance}
+  cardEntrance="${cardEntrance}"
+  cardTransition="${cardTransition}"${moving ? '\n  spotlightTransition={MovingSpotlight}' : ''}
+  spotlightDuration={${duration}}>
+  <Soundcheck />
+</CueProvider>`
+    : `<CueProvider tours={tours}>
+  <Soundcheck />
+</CueProvider>`;
   return (
     <CueProvider
       tours={tours}
       autoStart={false}
       transition={transition}
-      spotlightTransition={animateHole ? MovingSpotlight : undefined}
+      cardEntrance={cardEntrance}
+      cardTransition={cardTransition}
+      spotlightTransition={moving ? MovingSpotlight : undefined}
       spotlightDuration={duration}
     >
       {frame(
@@ -134,7 +162,7 @@ export function Animations({ frame }: { frame: Frame }) {
               animation.
             </Text>
           ) : (
-            <>
+            <View style={{ gap: 6 }}>
               <View style={[s.row, { justifyContent: 'space-between' }]}>
                 <Text style={s.heading}>Move spotlight</Text>
                 <Switch
@@ -145,43 +173,28 @@ export function Animations({ frame }: { frame: Frame }) {
                 />
               </View>
               <Text style={s.label}>CARD ENTRANCE</Text>
-              <Options items={entrances} value={effect} onChange={setEffect} />
-              {(animateCard || animateHole) && (
+              <Options items={playOn} value={when} onChange={setWhen} />
+              {when !== 'None' && (
+                <>
+                  <Text style={s.label}>ENTRANCE EFFECT</Text>
+                  <Options items={entrances} value={effect} onChange={setEffect} />
+                </>
+              )}
+              <Text style={s.label}>CARD MOVEMENT</Text>
+              <Options items={positions} value={position} onChange={setPosition} />
+              {showMotion && (
                 <>
                   <View style={[s.row, { justifyContent: 'space-between' }]}>
-                    <Text style={s.heading}>Duration</Text>
+                    <Text style={s.label}>DURATION</Text>
                     <Text style={s.copy}>{duration} ms</Text>
                   </View>
                   <Options items={timings} value={speed} onChange={setSpeed} />
                 </>
               )}
-            </>
+            </View>
           )}
           <Soundcheck />
-          <Source>
-            {(animateHole
-              ? "import { MovingSpotlight } from\n  'react-native-cue/reanimated'\n\n"
-              : '') +
-              (!animateCard
-                ? `<CueProvider tours={tours}${spotlightCode}>
-  <Soundcheck />
-</CueProvider>`
-                : `const entering = ${{ Fade: 'FadeIn', Slide: 'FadeInDown', Scale: 'ZoomIn' }[effect]}
-  .duration(${duration})
-  .reduceMotion(ReduceMotion.System)
-
-const Entrance = ({ style, children }) => (
-  <Animated.View style={style}
-    entering={entering}>
-    {children}
-  </Animated.View>
-)
-
-<CueProvider tours={tours}
-  transition={Entrance}${spotlightCode}>
-  <Soundcheck />
-</CueProvider>`)}
-          </Source>
+          <Source>{source}</Source>
         </>,
       )}
     </CueProvider>

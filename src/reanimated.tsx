@@ -1,5 +1,5 @@
 // Optional entry point. Never re-export it from the main module.
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { Path } from 'react-native-svg';
 import {
   spotlightPath,
@@ -7,7 +7,11 @@ import {
   type SpotlightTransitionProps,
 } from './spotlight';
 import Animated, {
+  FadeIn,
   FadeInDown,
+  FadeOut,
+  LinearTransition,
+  LayoutAnimationConfig,
   ReduceMotion,
   Easing,
   useAnimatedProps,
@@ -16,19 +20,72 @@ import Animated, {
   useDerivedValue,
   withTiming,
 } from 'react-native-reanimated';
-import type { Transition } from './motion';
-
-const enter = FadeInDown.duration(210).reduceMotion(ReduceMotion.System);
-
-/** Apply a short entrance to each newly positioned card. */
-export const FadeSlide: Transition = ({ children, style }) => (
-  <Animated.View style={style} entering={enter}>
-    {children}
-  </Animated.View>
-);
+import type { CardMotion, Transition } from './motion';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const ease = Easing.bezier(0.77, 0, 0.175, 1);
+
+const exit = FadeOut.duration(140).reduceMotion(ReduceMotion.System);
+
+const cardMotion: CardMotion = {
+  Overlay({ children, style }) {
+    return (
+      <Animated.View style={style} exiting={exit}>
+        {children}
+      </Animated.View>
+    );
+  },
+  Layout({ children, style, duration }) {
+    // Animate the measured frame, including switches between top and bottom
+    // anchoring. No JS measurements of variable-height content are needed.
+    const layout = useMemo(
+      () => LinearTransition.duration(duration).easing(ease).reduceMotion(ReduceMotion.System),
+      [duration],
+    );
+    return (
+      <Animated.View collapsable={false} style={style} layout={layout}>
+        {children}
+      </Animated.View>
+    );
+  },
+  Copy({ stepKey, children, duration }) {
+    const [firstStep] = useState(stepKey);
+    const fade = Math.min(140, duration);
+    return (
+      <LayoutAnimationConfig skipExiting>
+        <Animated.View
+          key={stepKey}
+          entering={
+            stepKey === firstStep
+              ? undefined
+              : FadeIn.duration(fade).reduceMotion(ReduceMotion.System)
+          }
+          exiting={FadeOut.duration(fade).reduceMotion(ReduceMotion.System)}
+        >
+          {children}
+        </Animated.View>
+      </LayoutAnimationConfig>
+    );
+  },
+};
+
+/** Use a Reanimated entrance with Cue's built-in follow motion. Create once
+ * outside render or memoize it so changing steps preserves the wrapper. */
+export function createCardTransition(
+  entering: React.ComponentProps<typeof Animated.View>['entering'],
+): Transition {
+  const Entrance: Transition = ({ children, style }) => (
+    <Animated.View style={style} entering={entering}>
+      {children}
+    </Animated.View>
+  );
+  Entrance.cardMotion = cardMotion;
+  return Entrance;
+}
+
+export const FadeSlide = createCardTransition(
+  FadeInDown.duration(210).reduceMotion(ReduceMotion.System),
+);
 
 type Hole = SpotlightTransitionProps['hole'];
 
@@ -98,3 +155,5 @@ export const MovingSpotlight: SpotlightTransition = ({
     </>
   );
 };
+
+MovingSpotlight.cardMotion = cardMotion;

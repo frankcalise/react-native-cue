@@ -1,5 +1,5 @@
-import type { Transition } from './motion';
-import { useContext, useLayoutEffect, useRef } from 'react';
+import type { CardEntrance, CardMotion, CardTransition, Transition } from './motion';
+import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Svg from 'react-native-svg';
@@ -83,12 +83,73 @@ function useModalFocus(
   return dialog;
 }
 
+// Only this part resets for a new tour. The input shield, focus trap and
+// spotlight survive follow-up tours without a second backdrop or exit.
+function TourCard({
+  props,
+  transition,
+  cardEntrance,
+  renderCard,
+  maxHeight,
+  motion,
+  duration,
+}: {
+  props: CardProps;
+  transition?: Transition;
+  cardEntrance: CardEntrance;
+  renderCard?: RenderCard;
+  maxHeight: number;
+  motion?: CardMotion;
+  duration: number;
+}) {
+  const { theme, step } = props;
+  // A delayed screen handoff may have unmounted the previous overlay.
+  // Only suppress the entrance on that fresh mount, never swap an active wrapper.
+  const [continued] = useState(props.continued);
+  const Entrance =
+    cardEntrance === 'none' || (cardEntrance === 'tour' && continued)
+      ? View
+      : (transition ?? View);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useLayoutEffect(() => {
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [step.id]);
+
+  return (
+    <Entrance
+      key={cardEntrance === 'step' && transition ? step.id : undefined}
+      style={[
+        styles.surface,
+        {
+          maxHeight,
+          backgroundColor: theme.surface,
+          borderRadius: theme.cardRadius,
+        },
+      ]}
+    >
+      <ScrollView ref={scroll} bounces={false} keyboardShouldPersistTaps="handled">
+        {renderCard ? (
+          renderCard(props)
+        ) : (
+          <CueCard
+            {...props}
+            copyMotion={cardEntrance === 'step' && transition ? undefined : motion?.Copy}
+            duration={duration}
+          />
+        )}
+      </ScrollView>
+    </Entrance>
+  );
+}
+
 export function Overlay({
   bounds,
   position,
   props,
   renderCard,
-  transition: CardContainer = View,
+  transition,
+  cardEntrance,
+  cardTransition,
   spotlightTransition: Mask = StaticSpotlight,
   spotlightDuration = 260,
   content,
@@ -98,6 +159,8 @@ export function Overlay({
   props: CardProps;
   renderCard?: RenderCard;
   transition?: Transition;
+  cardEntrance: CardEntrance;
+  cardTransition: CardTransition;
   spotlightTransition?: SpotlightTransition;
   spotlightDuration?: number;
   content: React.RefObject<React.ComponentRef<typeof View> | null>;
@@ -113,6 +176,25 @@ export function Overlay({
   );
   const radius = Math.min(bounds.radius, width / 2, height / 2);
   const stepKey = JSON.stringify([props.tour.id, props.step.id]);
+  const motion =
+    cardTransition === 'follow' && spotlightDuration > 0 && Number.isFinite(spotlightDuration)
+      ? (Mask.cardMotion ?? transition?.cardMotion)
+      : undefined;
+  const Layer = motion?.Overlay ?? View;
+  const Layout = motion?.Layout;
+  const cardStyle = [styles.card, position.card, { width: cardWidth, left }];
+  const card = (
+    <TourCard
+      key={props.tour.id}
+      props={props}
+      transition={transition}
+      cardEntrance={cardEntrance}
+      renderCard={renderCard}
+      maxHeight={position.card.maxHeight}
+      motion={motion}
+      duration={spotlightDuration}
+    />
+  );
   return (
     <View
       ref={dialog}
@@ -121,36 +203,29 @@ export function Overlay({
       accessibilityLabel={Platform.OS === 'web' ? props.title : undefined}
       onAccessibilityEscape={props.skip}
     >
-      <Svg width={bounds.host.width} height={bounds.host.height} pointerEvents="none">
-        <Mask
-          hole={{ ...position.hole, radius }}
-          outerPath={`M0 0H${bounds.host.width}V${bounds.host.height}H0Z`}
-          backdrop={theme.backdrop}
-          outline={theme.outline}
-          stepKey={stepKey}
-          duration={spotlightDuration}
-        />
-      </Svg>
-      <CardContainer
-        key={stepKey}
-        style={[
-          styles.card,
-          position.card,
-          {
-            width: cardWidth,
-            left,
-            backgroundColor: theme.surface,
-            borderRadius: theme.cardRadius,
-          },
-        ]}
-      >
-        <ScrollView bounces={false} keyboardShouldPersistTaps="handled">
-          {renderCard ? renderCard(props) : <CueCard {...props} />}
-        </ScrollView>
-      </CardContainer>
+      <Layer style={StyleSheet.absoluteFill}>
+        <Svg width={bounds.host.width} height={bounds.host.height} pointerEvents="none">
+          <Mask
+            hole={{ ...position.hole, radius }}
+            outerPath={`M0 0H${bounds.host.width}V${bounds.host.height}H0Z`}
+            backdrop={theme.backdrop}
+            outline={theme.outline}
+            stepKey={stepKey}
+            duration={spotlightDuration}
+          />
+        </Svg>
+        {Layout ? (
+          <Layout style={cardStyle} duration={spotlightDuration}>
+            {card}
+          </Layout>
+        ) : (
+          <View style={cardStyle}>{card}</View>
+        )}
+      </Layer>
     </View>
   );
 }
 const styles = StyleSheet.create({
-  card: { position: 'absolute', overflow: 'hidden' },
+  card: { position: 'absolute' },
+  surface: { overflow: 'hidden', flexShrink: 1 },
 });
