@@ -1,5 +1,14 @@
 name: Check Cue
-on: [push, pull_request]
+on:
+  push:
+    branches-ignore: [main]
+    tags-ignore: ['**']
+  pull_request:
+  workflow_call:
+    inputs:
+      release-version:
+        type: string
+        default: ''
 permissions:
   contents: read
 jobs:
@@ -7,14 +16,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      - run: pnpm test:package
+      - name: Pack the build and test it as an Expo dependency
+        run: |
+          tarball=$(npm pack --ignore-scripts --silent)
+          pnpm test:package "./$tarball"
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.release-version != ''
+        with:
+          name: cue-${{ inputs.release-version }}
+          path: |
+            react-native-cue-${{ inputs.release-version }}.tgz
+            CHANGELOG.md
+          if-no-files-found: error

@@ -343,6 +343,8 @@ The Expo app lives in [example](https://github.com/frankcalise/react-native-cue/
 - `pnpm test:package` installs a packed copy of Cue, checks its types and bundles two examples for all three platforms. It runs the first tour from this README with optional dependencies blocked, then tests the Reanimated entry. Pass a tarball path to test an existing release candidate.
 - `pnpm exec playwright install chromium` followed by `pnpm test:web` runs the production web flows. Use `CUE_BROWSER=chrome pnpm test:web` for an existing Chrome install.
 
+For changes that ship to npm, run `pnpm changeset` and commit the release note with your code. See the [release guide](https://github.com/frankcalise/react-native-cue/blob/main/RELEASING.md) for the version PR and publishing workflow.
+
 See the [changelog](https://github.com/frankcalise/react-native-cue/blob/main/CHANGELOG.md) for release notes.
 
 ## License

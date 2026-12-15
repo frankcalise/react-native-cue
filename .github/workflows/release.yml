@@ -1,0 +1,121 @@
+name: Release Cue
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      pending: ${{ steps.plan.outputs.pending }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+        shell: bash
+        run: |
+          if [[ -n "$(git ls-files '.changeset/*.md' ':!.changeset/README.md')" ]]; then
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          previous=$(git show "$BEFORE:package.json" | jq -er .version)
+          version=$(jq -er .version package.json)
+          if [[ "$version" != "$previous" ]]; then
+            removed=$(git diff --name-only --diff-filter=D "$BEFORE" HEAD -- '.changeset/*.md' ':!.changeset/README.md')
+            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || -z "$removed" ]]; then
+              echo "::error::Expected a stable version and a consumed changeset."
+              exit 1
+            fi
+            if ! grep -Fxq "## $version" CHANGELOG.md; then
+              echo "::error::Missing changelog entry for $version."
+              exit 1
+            fi
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
+
+  check:
+    needs: plan
+    uses: ./.github/workflows/check.yml
+    with:
+      release-version: ${{ needs.plan.outputs.version }}
+
+  version:
+    needs: [plan, check]
+    if: needs.plan.outputs.pending == 'true'
+    runs-on: ubuntu-latest
+    concurrency: cue-version-pr
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          script: pnpm version-packages
+          commit-message: Version react-native-cue
+          pr-title: Release react-native-cue
+          pr-draft: create
+
+  publish:
+    needs: [plan, check]
+    if: needs.plan.outputs.version != ''
+    runs-on: ubuntu-latest
+    concurrency: cue-npm-publish
+    permissions:
+      id-token: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cue-${{ env.VERSION }}
+          digest-mismatch: error
+      - name: Publish the tested tarball with npm trusted publishing
+        run: npm publish "./react-native-cue-$VERSION.tgz" --access public --provenance
+
+  github-release:
+    needs: [plan, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cue-${{ env.VERSION }}
+          digest-mismatch: error
+      - name: Extract release notes
+        run: |
+          awk -v heading="## $VERSION" '
+            /^## / { if (found) exit; found = ($0 == heading); next }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+      - name: Tag the tested commit and create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "react-native-cue $VERSION" --notes-file notes.md
