@@ -133,12 +133,53 @@ director.start('tracker');
 | Action                      | Result                                                                              |
 | --------------------------- | ----------------------------------------------------------------------------------- |
 | `start()` / `start(id)`     | Start the first eligible tour here or resume a named tour at its first unseen step. |
+| `play(tour, options?)`      | Play a standalone tour and await its outcome.                                       |
 | `replay(id)`                | Clear that tour and start from its beginning.                                       |
 | `next()` / `continueTour()` | Acknowledge and advance. The latter accepts a follow-up at the end.                 |
 | `skip()` / `dismiss()`      | Skip the active tour or close it without marking the current step.                  |
 | `reset(id?)`                | Clear one tour or all configured tours without starting them.                       |
 
 The hook exposes `ready`, `screen` and `active`. The imperative director also exposes `getState()`, `subscribe(listener)` and `flush()` for pending writes. For multiple roots, pass a stable `director={createDirector()}` instance to each provider, created once outside render.
+
+## Guided support with Expo Router
+
+Send a user a link to a guide for one task. In the [playground](https://github.com/frankcalise/react-native-cue/tree/main/example/src/app), the route `/guide/8f3k29` loads a [mock response](https://github.com/frankcalise/react-native-cue/blob/main/example/src/support.json). The user previews the steps and taps **Show me**. Cue asks the app to open Today, then Tracker. The final spotlight points out **Edit goal**. The user decides whether to change anything.
+
+Use `play()` from `useDirector()` or a mounted provider's director. The app owns the request, target registry and navigation. The same provider must stay mounted across all three routes. The [support layout](https://github.com/frankcalise/react-native-cue/blob/main/example/src/app/%28support%29/_layout.tsx) wraps Expo Router’s `Slot`, translates `usePathname()` into a screen name and maps `onNavigate` calls to `router.replace()`.
+
+```tsx
+import { parseTours, useDirector } from 'react-native-cue';
+import { Button, Text } from 'react-native';
+
+const targets = {
+  'tracker-link': 'Today',
+  'daily-goal': 'Tracker',
+  'edit-goal': 'Tracker',
+};
+
+function SupportPreview({ payload }: { payload: unknown }) {
+  const { play } = useDirector();
+  const guide = parseTours(payload, targets)?.[0];
+  if (!guide) return <Text>This guide is unavailable.</Text>;
+
+  return (
+    <Button
+      title="Show me"
+      onPress={() => {
+        void play(guide, {
+          onComplete: () => console.log('Guide complete'),
+          onSkip: () => console.log('Guide skipped'),
+        });
+      }}
+    />
+  );
+}
+```
+
+- `play(tour, options?)` replaces the current walkthrough. It starts at the first step, even when a configured tour shares its ID. It never registers the guide for auto-start or offers follow-ups.
+- The promise returns a `PlayResult` of `'completed'`, `'skipped'` or `'dismissed'`. Dismissal includes replacement, leaving the expected route and disconnecting the provider. Only Done and Skip run their respective callbacks. Invalid tours and errors thrown by callbacks reject the promise.
+- By default each play is temporary. With `persist: true` and a provider storage adapter, another play of the same ID resumes unfinished progress. Done or Skip clears that progress. Cue uses a separate key with the provider’s namespace and scope, preserving onboarding progress.
+- Keep a link’s identifier opaque. A real backend should check the signed-in recipient and expiration before returning the guide. Validate the response against targets supported by that app version. If the guide cannot be shown, offer a way back to support.
 
 ## Inject progress storage
 
@@ -336,6 +377,13 @@ The Expo app lives in [example](https://github.com/frankcalise/react-native-cue/
 | Animations         | Compare a single entrance per tour with an entrance on each step. Slow down the card and spotlight to see how they move.                                          |
 | Director & storage | Skip, restart, switch stores and reset. Device uses AsyncStorage. Memory lasts until the JS process reloads.                                                      |
 | JSON & languages   | Choose English or Español. A [local JSON file](https://github.com/frankcalise/react-native-cue/blob/main/example/src/tours.json) stands in for a server response. |
+| Guided support     | Preview a guide, follow it through Expo Router and try editing the goal.                                                                                          |
+
+### Try a support link
+
+Run `pnpm web` and open `/guide/8f3k29` on the printed origin. A production web host serving the single-page export must fall back to `index.html` for nested routes. For a device running Expo Go, append `/--/guide/8f3k29` to the Metro `exp://` URL. A native build made with the playground’s scheme can open `cue-playground://guide/8f3k29` directly.
+
+The mock also accepts `/guide/expired` (unavailable), `/guide/incompatible` (unsupported schema) and `/guide/offline` (first request fails, retry succeeds). No backend setup is required.
 
 ## Development
 

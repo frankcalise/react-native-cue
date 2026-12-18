@@ -2,6 +2,8 @@
   "expo": {
     "name": "Cue Playground",
     "slug": "cue-playground",
+    "scheme": "cue-playground",
+    "plugins": ["expo-router"],
     "version": "1.0.0",
     "userInterfaceStyle": "light",
     "ios": { "supportsTablet": true, "bundleIdentifier": "dev.reactnativecue.playground" },

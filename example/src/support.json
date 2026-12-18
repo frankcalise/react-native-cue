@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "tours": [
+    {
+      "id": "support-8f3k29",
+      "title": "Change your daily step goal",
+      "steps": [
+        {
+          "id": "find",
+          "target": "tracker-link",
+          "title": "Find your tracker",
+          "body": "Tracker keeps your activity history and goals together. Let’s open it."
+        },
+        {
+          "id": "review",
+          "target": "daily-goal",
+          "title": "Check your current goal",
+          "body": "This is the number of steps you’re aiming for each day. Your weekly chart stays the same when you change it."
+        },
+        {
+          "id": "edit",
+          "target": "edit-goal",
+          "title": "Choose a new goal",
+          "body": "Tap Done to close this guide, then select Edit goal and pick the number of steps that suits you."
+        }
+      ]
+    }
+  ]
+}

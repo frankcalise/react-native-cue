@@ -3,6 +3,8 @@ import type {
   CueActions,
   DirectorOptions,
   DirectorState,
+  PlayOptions,
+  PlayResult,
   Step,
   Tour,
 } from './types';
@@ -45,30 +47,56 @@ export function createDirector(): Director {
   let progress = new Map<string, Set<string>>();
   let pending: { tour: Tour; step: Step; continued: boolean } | undefined;
   let writes = Promise.resolve();
-  let queued: (() => void)[] = [];
+  let queued: { run: () => void; cancel?: () => void }[] = [];
+  let playing:
+    | {
+        seen: Set<string>;
+        persist: boolean;
+        resolve: (result: PlayResult) => void;
+      }
+    | undefined;
+
+  function finish(result: PlayResult) {
+    playing?.resolve(result);
+    playing = undefined;
+  }
 
   function publish(active?: ActiveCue) {
     state = { ready: state.ready, screen: state.screen, active };
     listeners.forEach((listener) => listener());
   }
 
-  function key(options: DirectorOptions, tour: Tour) {
+  function key(options: DirectorOptions, tour: Tour, temporary: boolean) {
     return JSON.stringify([
       options.namespace ?? 'react-native-cue',
       options.scope ?? null,
       tour.id,
+      ...(temporary ? ['play'] : []),
     ]);
   }
 
-  function save(tour: Tour, ids: Set<string>) {
-    progress.set(tour.id, ids);
+  async function read(options: DirectorOptions, tour: Tour, temporary = false) {
+    try {
+      const raw = await options.storage?.getItem(key(options, tour, temporary));
+      const value: unknown = raw ? JSON.parse(raw) : [];
+      return new Set<string>(
+        Array.isArray(value) ? value.filter((id) => typeof id === 'string') : [],
+      );
+    } catch (error) {
+      options.onError?.(error);
+      return new Set<string>();
+    }
+  }
+
+  function save(tour: Tour, ids: Set<string>, temporary = false) {
+    if (!temporary) progress.set(tour.id, ids);
     const options = session;
     const storage = options?.storage;
     if (!options || !storage) return;
     const value = JSON.stringify([...ids]);
     // A slow write for step one must never overwrite a later acknowledgement.
     writes = writes
-      .then(() => storage.setItem(key(options, tour), value))
+      .then(() => storage.setItem(key(options, tour, temporary), value))
       .catch((error) => options.onError?.(error));
   }
 
@@ -94,7 +122,7 @@ export function createDirector(): Director {
       const navigate = session?.onNavigate;
       if (!navigate) {
         session?.onError?.(new Error(`Cue needs onNavigate to open "${screen}".`));
-        return publish();
+        return dismiss();
       }
       pending = { tour, step, continued };
       publish();
@@ -103,29 +131,36 @@ export function createDirector(): Director {
       } catch (error) {
         pending = undefined;
         session?.onError?.(error);
+        dismiss();
       }
       return;
     }
     const index = tour.steps.indexOf(step);
-    const upcoming = tour.steps.slice(index + 1).find((candidate) => unseen(tour, candidate));
+    const upcoming = tour.steps
+      .slice(index + 1)
+      .find((candidate) =>
+        playing ? !playing.seen.has(candidate.id) : unseen(tour, candidate),
+      );
     publish({
       tour,
       step,
       index,
       continued,
       upcoming,
-      followUp: upcoming ? undefined : eligible(tour),
+      followUp: playing || upcoming ? undefined : eligible(tour),
     });
   }
 
   function onArrival() {
     if (pending && route(pending.step) === state.screen)
       return show(pending.tour, pending.step, pending.continued);
+    if (playing) return dismiss();
     const tour = session?.autoStart !== false ? eligible() : undefined;
     show(tour, tour && firstHere(tour));
   }
 
   function dismiss() {
+    finish('dismissed');
     pending = undefined;
     publish();
   }
@@ -134,15 +169,51 @@ export function createDirector(): Director {
     const active = state.active;
     if (!active) return;
     const { tour, step, upcoming, followUp } = active;
-    save(tour, new Set(progress.get(tour.id)).add(step.id));
+    if (playing) {
+      playing.seen.add(step.id);
+      if (playing.persist) save(tour, upcoming ? playing.seen : new Set(), true);
+      if (!upcoming) finish('completed');
+    } else save(tour, new Set(progress.get(tour.id)).add(step.id));
     if (upcoming) return show(tour, upcoming, true);
     if (continueTour && followUp) return show(followUp, firstHere(followUp));
     dismiss();
   }
 
-  function whenReady(command: () => void) {
+  function whenReady(command: () => void, cancel?: () => void) {
     if (state.ready) command();
-    else if (session) queued.push(command);
+    else if (session) queued.push({ run: command, cancel });
+    else cancel?.();
+  }
+
+  async function play(tour: Tour, options: PlayOptions = {}): Promise<PlayResult> {
+    validate([tour]);
+    const result = await new Promise<PlayResult>((resolve) => {
+      whenReady(
+        () => {
+          finish('dismissed');
+          pending = undefined;
+          const run = { seen: new Set<string>(), persist: options.persist ?? false, resolve };
+          playing = run;
+          const current = session!;
+          if (!run.persist || !current.storage) return show(tour, tour.steps[0]);
+          publish();
+          // A later play, dismissal or disconnect can supersede a slow read.
+          void writes
+            .then(() => read(current, tour, true))
+            .then((seen) => {
+              if (playing !== run) return;
+              run.seen = seen;
+              const next = tour.steps.find((step) => !seen.has(step.id));
+              if (!next) seen.clear();
+              show(tour, next ?? tour.steps[0]);
+            });
+        },
+        () => resolve('dismissed'),
+      );
+    });
+    if (result === 'completed') await options.onComplete?.();
+    if (result === 'skipped') await options.onSkip?.();
+    return result;
   }
 
   function start(id?: string, replay = false) {
@@ -153,6 +224,7 @@ export function createDirector(): Director {
       const step =
         id === undefined ? firstHere(tour) : tour.steps.find((s) => unseen(tour, s));
       if (step) {
+        finish('dismissed');
         show(tour, step);
       }
     });
@@ -178,20 +250,7 @@ export function createDirector(): Director {
 
       async function hydrate() {
         await writes;
-        const saved = await Promise.all(
-          current.tours.map(async (tour) => {
-            try {
-              const raw = await current.storage?.getItem(key(current, tour));
-              const value: unknown = raw ? JSON.parse(raw) : [];
-              return new Set<string>(
-                Array.isArray(value) ? value.filter((id) => typeof id === 'string') : [],
-              );
-            } catch (error) {
-              current.onError?.(error);
-              return new Set<string>();
-            }
-          }),
-        );
+        const saved = await Promise.all(current.tours.map((tour) => read(current, tour)));
         if (session !== current) return;
         current.tours.forEach((tour, i) => progress.set(tour.id, saved[i]));
         state = { ...state, ready: true };
@@ -199,13 +258,15 @@ export function createDirector(): Director {
         queued = [];
         if (commands.length) {
           publish();
-          commands.forEach((run) => run());
+          commands.forEach(({ run }) => run());
         } else onArrival();
       }
       void hydrate();
       return () => {
         if (session !== current) return;
+        finish('dismissed');
         pending = undefined;
+        queued.forEach(({ cancel }) => cancel?.());
         queued = [];
         session = undefined;
         progress.clear();
@@ -219,6 +280,7 @@ export function createDirector(): Director {
       if (state.ready) onArrival();
       else publish();
     },
+    play,
     start,
     replay: (id) => start(id, true),
     dismiss: () => whenReady(dismiss),
@@ -227,6 +289,11 @@ export function createDirector(): Director {
     skip() {
       const tour = state.active?.tour;
       if (!tour) return;
+      if (playing) {
+        if (playing.persist) save(tour, new Set(), true);
+        finish('skipped');
+        return dismiss();
+      }
       save(
         tour,
         new Set([...(progress.get(tour.id) ?? []), ...tour.steps.map((step) => step.id)]),

@@ -68,6 +68,11 @@ try {
   const demo = readme.match(/## A first tour\n[\s\S]*?```tsx\n([\s\S]*?)\n```/);
   assert(demo, 'Missing first tour example in README.md');
   write('App.tsx', demo[1]);
+  const guide = readme.match(
+    /## Guided support with Expo Router[\s\S]*?```tsx\n([\s\S]*?)\n```/,
+  );
+  assert(guide, 'Missing play example in README.md');
+  write('Guide.tsx', guide[1]);
   write(
     'index.tsx',
     `
@@ -129,6 +134,7 @@ try {
     '--jsx',
     'react-jsx',
     'index.tsx',
+    'Guide.tsx',
     'motion.tsx',
   ]);
   const bundle = (motion) =>

@@ -17,7 +17,7 @@ import {
 import { Button, Options, Panel, Source, gold, ink, purple, s, type Icon } from './ui';
 import payload from './tours.json';
 
-function Stat({ icon, title, value }: { icon: Icon; title: string; value: string }) {
+export function Stat({ icon, title, value }: { icon: Icon; title: string; value: string }) {
   return (
     <View style={[s.row, { gap: 14, paddingVertical: 5 }]}>
       <View
@@ -81,7 +81,7 @@ const journey: Tour[] = [
 ];
 
 const amounts = [6400, 8100, 5700, 9400, 6800, 5800, 7250];
-function Week() {
+export function Week() {
   return (
     <Spotlight id="week">
       <Panel>

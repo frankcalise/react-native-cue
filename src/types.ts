@@ -51,7 +51,18 @@ export type DirectorOptions = {
   onError?: (error: unknown) => void;
 };
 
+export type PlayResult = 'completed' | 'skipped' | 'dismissed';
+
+export type PlayOptions = {
+  /** Resume an unfinished play using a separate storage key. Defaults to false. */
+  persist?: boolean;
+  onComplete?: () => void | Promise<void>;
+  onSkip?: () => void | Promise<void>;
+};
+
 export type CueActions = {
+  /** Play a single tour without adding it to the configured tours. */
+  play(tour: Tour, options?: PlayOptions): Promise<PlayResult>;
   start(tourId?: string): void;
   replay(tourId: string): void;
   next(): void;

@@ -13,7 +13,7 @@ export default defineConfig({
   },
   webServer: {
     command:
-      'pnpm --dir example exec expo export -p web && pnpm --dir example exec expo serve --port 8129',
+      'pnpm --dir example exec expo export -p web && pnpm exec sirv example/dist --single --host 127.0.0.1 --port 8129',
     url: baseURL,
     timeout: 120000,
     reuseExistingServer: !!process.env.CUE_REUSE_SERVER,

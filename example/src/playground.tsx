@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { MovingSpotlight } from 'react-native-cue/reanimated';
 import { Animations } from './animations';
 import { useEffect, useState } from 'react';
@@ -56,13 +57,22 @@ const examples = [
     color: '#b14836',
     Scene: Languages,
   },
+  {
+    title: 'Guided support',
+    icon: 'life-buoy',
+    detail: 'Expo Router, deep links & play()',
+    bg: '#e0ebff',
+    color: '#2c56a0',
+    href: '/guide/8f3k29',
+  },
 ] satisfies {
   title: string;
   icon: Icon;
   detail: string;
   color: string;
   bg: string;
-  Scene: typeof Journey;
+  Scene?: typeof Journey;
+  href?: string;
 }[];
 
 const intro: Tour[] = [
@@ -165,12 +175,12 @@ function Home({ open }: { open: (i: number) => void }) {
               >
                 Examples
               </Text>
-              {examples.map(({ title, detail, icon, bg, color }, i) => {
+              {examples.map(({ title, detail, icon, bg, color, href }, i) => {
                 const row = (
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={title}
-                    onPress={() => open(i)}
+                    onPress={() => (href ? router.push(href) : open(i))}
                     style={({ pressed }) => [
                       s.panel,
                       s.row,

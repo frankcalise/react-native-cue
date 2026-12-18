@@ -10,6 +10,8 @@ export type {
   Tour,
   Step,
   ActiveCue,
+  PlayOptions,
+  PlayResult,
   CueActions,
   CueStorage,
   DirectorState,

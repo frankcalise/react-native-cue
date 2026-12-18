@@ -58,6 +58,7 @@ export function useDirector() {
   const state = useSyncExternalStore(director.subscribe, director.getState, director.getState);
   return {
     ...state,
+    play: director.play,
     start: director.start,
     replay: director.replay,
     reset: director.reset,

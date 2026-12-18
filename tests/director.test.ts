@@ -191,3 +191,131 @@ it('rejects duplicate ids and concurrent providers', () => {
   d.connect({ tours: [] });
   expect(() => d.connect({ tours: [] })).toThrow(/simultaneous/);
 });
+
+it('plays a temporary tour from the beginning without changing onboarding or offering a follow-up', async () => {
+  const d = createDirector();
+  const storage = { getItem: jest.fn(() => '["a"]'), setItem: jest.fn() };
+  const onComplete = jest.fn();
+  const onSkip = jest.fn();
+  d.connect({ tours: [tour, extra], storage });
+  const result = d.play(tour, { onComplete, onSkip });
+  await ready(d);
+  expect(d.getState().active?.step).toBe(a);
+  d.next();
+  expect(d.getState().active?.step).toBe(b);
+  expect(d.getState().active?.followUp).toBeUndefined();
+  d.next();
+  d.next();
+  await expect(result).resolves.toBe('completed');
+  expect(onComplete).toHaveBeenCalledTimes(1);
+  expect(onSkip).not.toHaveBeenCalled();
+  d.start('main');
+  expect(d.getState().active?.step).toBe(b);
+  const replay = d.play(tour, { persist: false, onComplete, onSkip });
+  d.skip();
+  await expect(replay).resolves.toBe('skipped');
+  await d.flush();
+  expect(onSkip).toHaveBeenCalledTimes(1);
+  expect(onComplete).toHaveBeenCalledTimes(1);
+  expect(storage.setItem).not.toHaveBeenCalled();
+  expect(storage.getItem).toHaveBeenCalledTimes(2);
+});
+
+it('requests the first route and hands off a stand-alone guide without registering it', async () => {
+  const d = createDirector();
+  const onNavigate = jest.fn();
+  d.connect({ tours: [], onNavigate }, 'Guide');
+  await ready(d);
+  const result = d.play({
+    ...tour,
+    steps: [
+      { ...a, screen: 'Today' },
+      { ...b, screen: 'Tracker' },
+    ],
+  });
+  expect(onNavigate).toHaveBeenCalledWith('Today');
+  expect(d.getState().active).toBeUndefined();
+  d.setScreen('Today');
+  expect(d.getState().active?.step.id).toBe('a');
+  d.next();
+  expect(onNavigate).toHaveBeenLastCalledWith('Tracker');
+  d.setScreen('Tracker');
+  expect(d.getState().active?.continued).toBe(true);
+  d.next();
+  await expect(result).resolves.toBe('completed');
+  d.start('main');
+  expect(d.getState().active).toBeUndefined();
+});
+
+it('settles plays on replacement, dismissal, route changes and disconnects, including during hydration', async () => {
+  const d = createDirector();
+  const off = d.connect({ tours: [extra] });
+  const loading = d.play(tour);
+  off();
+  await expect(loading).resolves.toBe('dismissed');
+  await expect(d.play(tour)).resolves.toBe('dismissed');
+  const close = d.connect({ tours: [extra] });
+  await ready(d);
+  const first = d.play(tour);
+  const second = d.play(tour);
+  await expect(first).resolves.toBe('dismissed');
+  d.start('bonus');
+  await expect(second).resolves.toBe('dismissed');
+  const third = d.play(tour);
+  d.setScreen('Other');
+  await expect(third).resolves.toBe('dismissed');
+  d.setScreen('default');
+  const last = d.play(tour);
+  close();
+  await expect(last).resolves.toBe('dismissed');
+});
+
+it('resumes only unfinished persistent plays and keeps their storage separate from matching tour IDs', async () => {
+  const storage = memoryStorage();
+  const d = createDirector();
+  const options = { tours: [tour], storage };
+  const disconnect = d.connect(options);
+  await ready(d);
+  const first = d.play(tour, { persist: true });
+  await activeStep(d);
+  d.next();
+  d.dismiss();
+  await expect(first).resolves.toBe('dismissed');
+  disconnect();
+  d.connect(options);
+  await ready(d);
+  expect(d.getState().active?.step.id).toBe('a');
+  const second = d.play(tour, { persist: true });
+  expect(await activeStep(d)).toBe('b');
+  d.next();
+  await expect(second).resolves.toBe('completed');
+  const third = d.play(tour, { persist: true });
+  expect(await activeStep(d)).toBe('a');
+  d.skip();
+  await expect(third).resolves.toBe('skipped');
+});
+
+function activeStep(d: Director) {
+  return new Promise<string>((resolve) => {
+    const off = d.subscribe(() => {
+      const active = d.getState().active;
+      if (active) {
+        off();
+        resolve(active.step.id);
+      }
+    });
+  });
+}
+
+it('rejects invalid tours before interruption and settles failed navigation', async () => {
+  const d = createDirector();
+  const onError = jest.fn();
+  d.connect({ tours: [extra], onError });
+  await ready(d);
+  await expect(d.play({ ...tour, steps: [] })).rejects.toThrow(/at least one/);
+  expect(d.getState().active?.tour).toBe(extra);
+  await expect(d.play({ ...tour, steps: [{ ...a, screen: 'Other' }] })).resolves.toBe(
+    'dismissed',
+  );
+  expect(onError).toHaveBeenCalledTimes(1);
+});
