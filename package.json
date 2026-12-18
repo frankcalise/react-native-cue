@@ -1,6 +1,6 @@
 {
   "name": "react-native-cue",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Accessible spotlight tours for React Native with persistent steps and screen handoffs.",
   "license": "MIT",
   "author": "Frank Calise",
