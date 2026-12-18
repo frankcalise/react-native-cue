@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+### Minor Changes
+
+- 56378be: Let guides advance on a highlighted control, the tooltip button, either one or an app event. Opt in with `<Spotlight interactive>` and declare allowed interactions in the app’s JSON target registry. Existing tours keep their button-driven behavior.
+- 19b9151: Play a one-off tour with `director.play()` or `useDirector().play()`. Guides can cross screens, report completion or skipping and optionally resume without changing onboarding progress.
+
 ## 0.1.0
 
 Initial release of react-native-cue for iOS, Android and web.
