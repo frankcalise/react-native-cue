@@ -1,5 +1,6 @@
 name: Release Cue
 on:
+  workflow_dispatch:
   push:
     branches: [main]
 
@@ -7,7 +8,39 @@ permissions:
   contents: read
 
 jobs:
+  # Manual runs only test the npm exchange. Never enter the release path.
+  check-publisher:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check npm trusted publishing without uploading a package
+        shell: bash
+        run: |
+          set -eu
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" || {
+            echo "::error::GitHub OIDC is unavailable"
+            exit 1
+          }
+          archive=$(npm pack --silent --ignore-scripts --pack-destination "$RUNNER_TEMP")
+          cd "$RUNNER_TEMP"
+          # A dry run can exit zero even when authentication failed. Check the
+          # exchange itself and never dump the full verbose log or any token.
+          npm publish "./$archive" --dry-run --ignore-scripts --access public --provenance --loglevel verbose > npm-check.log 2>&1 || true
+          grep -E '^npm (verbose oidc|error code|warn publish)' npm-check.log || true
+          grep -q 'oidc Successfully retrieved and set token' npm-check.log
+
   plan:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.plan.outputs.version }}
