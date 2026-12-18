@@ -1,3 +1,5 @@
+export type AdvanceOn = 'button' | 'target' | 'either' | 'manual' | { event: string };
+
 export type Step = {
   /** A stable progress key within this tour. */
   id: string;
@@ -9,6 +11,8 @@ export type Step = {
   body: string;
   /** A label for the explicit cross-screen action. */
   nextLabel?: string;
+  /** Defaults to the tooltip button. Target activation requires an interactive Spotlight. */
+  advanceOn?: AdvanceOn;
 };
 
 export type Tour = {
@@ -65,6 +69,8 @@ export type CueActions = {
   play(tour: Tour, options?: PlayOptions): Promise<PlayResult>;
   start(tourId?: string): void;
   replay(tourId: string): void;
+  /** Signal a successful app action. Ignored unless the active step expects this event. */
+  emit(event: string): void;
   next(): void;
   continueTour(): void;
   skip(): void;

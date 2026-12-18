@@ -37,6 +37,8 @@ export type Director = CueActions & {
   /** Managed by CueProvider. Returns a disposer. */
   connect(options: DirectorOptions, screen?: string): () => void;
   setScreen(screen: string): void;
+  /** Managed by Spotlight. Ignore stale presses after a step changes. */
+  targetPressed(cue: ActiveCue): void;
 };
 
 /** Create an isolated director for another provider, app root or test. */
@@ -114,17 +116,20 @@ export function createDirector(): Director {
     );
   }
 
-  function show(tour?: Tour, step?: Step, continued = false) {
+  function show(tour?: Tour, step?: Step, continued = false, targetNavigates = false) {
     pending = undefined;
     if (!tour || !step) return publish();
     const screen = route(step);
     if (screen !== state.screen) {
+      pending = { tour, step, continued };
+      // The original press handler already requested the route. Wait for focus
+      // without pushing the same screen a second time.
+      if (targetNavigates) return publish();
       const navigate = session?.onNavigate;
       if (!navigate) {
         session?.onError?.(new Error(`Cue needs onNavigate to open "${screen}".`));
         return dismiss();
       }
-      pending = { tour, step, continued };
       publish();
       try {
         navigate(screen);
@@ -165,17 +170,21 @@ export function createDirector(): Director {
     publish();
   }
 
-  function advance(continueTour: boolean) {
+  function advance(source: 'next' | 'continue' | 'target' | 'event') {
     const active = state.active;
     if (!active) return;
     const { tour, step, upcoming, followUp } = active;
+    const mode = step.advanceOn;
+    if (source === 'target') {
+      if (mode !== 'target' && mode !== 'either') return;
+    } else if (source !== 'event' && (mode === 'target' || typeof mode === 'object')) return;
     if (playing) {
       playing.seen.add(step.id);
       if (playing.persist) save(tour, upcoming ? playing.seen : new Set(), true);
       if (!upcoming) finish('completed');
     } else save(tour, new Set(progress.get(tour.id)).add(step.id));
-    if (upcoming) return show(tour, upcoming, true);
-    if (continueTour && followUp) return show(followUp, firstHere(followUp));
+    if (upcoming) return show(tour, upcoming, true, source === 'target');
+    if (source === 'continue' && followUp) return show(followUp, firstHere(followUp));
     dismiss();
   }
 
@@ -284,8 +293,15 @@ export function createDirector(): Director {
     start,
     replay: (id) => start(id, true),
     dismiss: () => whenReady(dismiss),
-    next: () => advance(false),
-    continueTour: () => advance(true),
+    next: () => advance('next'),
+    continueTour: () => advance('continue'),
+    targetPressed(cue) {
+      if (state.active === cue) advance('target');
+    },
+    emit(event) {
+      const mode = state.active?.step.advanceOn;
+      if (typeof mode === 'object' && mode.event === event) advance('event');
+    },
     skip() {
       const tour = state.active?.tour;
       if (!tour) return;

@@ -9,9 +9,10 @@ import { SupportPage } from '../../../support-ui';
 import { Button, Panel, Source, gold, purple, s } from '../../../ui';
 
 const targets = {
-  'tracker-link': 'Today',
+  'tracker-link': { screen: 'Today', interactive: true },
   'daily-goal': 'Tracker',
-  'edit-goal': 'Tracker',
+  'edit-goal': { screen: 'Tracker', interactive: true },
+  'goal-options': { screen: 'Tracker', interactive: true, events: ['goal-changed'] },
 };
 
 type Preview = Tour | 'loading' | 'missing' | 'incompatible' | 'error';
@@ -104,6 +105,20 @@ function Guide({ id }: { id: string }) {
             <Text style={[s.copy, { color: '#f4eaff' }]}>{preview.steps.length} steps</Text>
           </View>
           <Panel>
+            <Button
+              text="Show me"
+              icon="play"
+              onPress={() => {
+                void play(preview, {
+                  onComplete: () => router.setParams({ guide: 'completed' }),
+                  onSkip: () => router.setParams({ guide: 'skipped' }),
+                });
+              }}
+            />
+            <Button text="Not now" tone="quiet" onPress={() => router.replace('/')} />
+          </Panel>
+          <Text style={s.label}>WALKTHROUGH</Text>
+          <Panel>
             {preview.steps.map((step, i) => (
               <View key={step.id} style={s.row}>
                 <View
@@ -122,26 +137,32 @@ function Guide({ id }: { id: string }) {
                 <Text style={[s.copy, { fontSize: 14 }]}>{step.screen}</Text>
               </View>
             ))}
-            <Button
-              text="Show me"
-              icon="play"
-              onPress={() => {
-                void play(preview, {
-                  onComplete: () => router.setParams({ guide: 'completed' }),
-                  onSkip: () => router.setParams({ guide: 'skipped' }),
-                });
-              }}
-            />
-            <Button text="Not now" tone="quiet" onPress={() => router.replace('/')} />
           </Panel>
           <Text style={s.copy}>
-            This demo loads a guide from a mock support service. The link opens a preview. Only
-            you can change the goal.
+            The mock guide chooses when to wait for a tap, a goal change or Next. Your buttons
+            keep their usual behavior.
           </Text>
+          <Button
+            text={
+              id === 'flexible' ? 'Require the Tracker button' : 'Try either Tracker button'
+            }
+            icon="repeat"
+            tone="quiet"
+            onPress={() =>
+              router.replace(id === 'flexible' ? '/guide/8f3k29' : '/guide/flexible')
+            }
+          />
           <Source>{`cue-playground://guide/${id}
 
-const tour = parseTours(payload, targets)?.[0]
-if (tour) await play(tour)`}</Source>
+// From the mock support service
+{ "target": "tracker-link", "advanceOn": "${preview.steps[0].advanceOn}" }
+{ "target": "goal-options",
+  "advanceOn": { "event": "goal-changed" } }
+
+// In the app
+<Spotlight id="tracker-link" interactive>
+  <Button onPress={openTracker} />
+</Spotlight>`}</Source>
         </>
       )}
     </SupportPage>

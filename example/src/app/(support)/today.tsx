@@ -16,7 +16,7 @@ export default function Today() {
           />
         </View>
       </Panel>
-      <Spotlight id="tracker-link">
+      <Spotlight id="tracker-link" interactive>
         <Button
           text="View Tracker"
           icon="bar-chart-2"

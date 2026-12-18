@@ -9,7 +9,7 @@ type ContainerProps = Pick<ViewProps, 'children' | 'style'>;
 // Motion adapters travel with the opt-in components. The core entry never
 // imports Reanimated, even when the app only uses a custom entrance.
 export type CardMotion = {
-  Overlay?: React.ComponentType<ContainerProps>;
+  Overlay?: React.ComponentType<ContainerProps & Pick<ViewProps, 'pointerEvents'>>;
   Layout: React.ComponentType<ContainerProps & { duration: number }>;
   Copy: React.ComponentType<{ stepKey: string; children: React.ReactNode; duration: number }>;
 };

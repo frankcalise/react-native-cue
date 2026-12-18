@@ -29,9 +29,9 @@ const fadeEase = Easing.bezier(0.23, 1, 0.32, 1);
 const exit = FadeOut.duration(140).reduceMotion(ReduceMotion.System);
 
 const cardMotion: CardMotion = {
-  Overlay({ children, style }) {
+  Overlay({ children, style, pointerEvents }) {
     return (
-      <Animated.View style={style} exiting={exit}>
+      <Animated.View style={style} pointerEvents={pointerEvents} exiting={exit}>
         {children}
       </Animated.View>
     );

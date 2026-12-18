@@ -319,3 +319,62 @@ it('rejects invalid tours before interruption and settles failed navigation', as
   );
   expect(onError).toHaveBeenCalledTimes(1);
 });
+
+it('leaves target navigation to the host press and rejects stale and unrelated signals', async () => {
+  const d = createDirector();
+  const onNavigate = jest.fn();
+  d.connect({ tours: [], onNavigate });
+  await ready(d);
+  const done = d.play({
+    ...tour,
+    steps: [
+      { ...a, advanceOn: 'target' },
+      { ...b, screen: 'Other', advanceOn: { event: 'saved' } },
+      { ...a, id: 'end', screen: 'Other', advanceOn: 'manual' },
+    ],
+  });
+  const first = d.getState().active!;
+  d.next();
+  d.continueTour();
+  d.emit('saved');
+  expect(d.getState().active).toBe(first);
+  d.targetPressed(first);
+  expect(onNavigate).not.toHaveBeenCalled();
+  expect(d.getState().active).toBeUndefined();
+  d.setScreen('Other');
+  const second = d.getState().active!;
+  d.targetPressed(first);
+  d.targetPressed(second);
+  d.next();
+  d.emit('failed');
+  expect(d.getState().active).toBe(second);
+  d.emit('saved');
+  d.emit('saved');
+  expect(d.getState().active?.step.id).toBe('end');
+  d.next();
+  await expect(done).resolves.toBe('completed');
+});
+
+it('either supports the CTA and the target, while a normal step ignores target activation', async () => {
+  const d = createDirector();
+  const onNavigate = jest.fn();
+  const steps: Tour['steps'] = [
+    { ...a, advanceOn: 'either' },
+    { ...b, screen: 'Other' },
+  ];
+  d.connect({ tours: [{ ...tour, steps }], onNavigate });
+  await ready(d);
+  d.next();
+  expect(onNavigate).toHaveBeenCalledWith('Other');
+  d.setScreen('Other');
+  d.targetPressed(d.getState().active!);
+  expect(d.getState().active?.step).toBe(steps[1]);
+  d.setScreen('default');
+  d.replay('main');
+  const first = d.getState().active!;
+  d.targetPressed(first);
+  d.targetPressed(first);
+  expect(onNavigate).toHaveBeenCalledTimes(1);
+  d.setScreen('Other');
+  expect(d.getState().active?.step).toBe(steps[1]);
+});

@@ -49,6 +49,8 @@ export interface CardProps
   title: string;
   body: string;
   progress: string;
+  /** False when the step waits for a target, event or manual advancement. */
+  showNext?: boolean;
   nextLabel: string;
   skipLabel: string;
   followUpLabel?: string;
@@ -61,6 +63,7 @@ export function CueCard({
   body,
   progress,
   nextLabel,
+  showNext = true,
   next,
   skip,
   skipLabel,
@@ -87,7 +90,7 @@ export function CueCard({
     <View style={styles.body}>
       <View style={styles.row}>
         <Text style={[styles.progress, { color: theme.muted }]}>{progress}</Text>
-        {upcoming && (
+        {(upcoming || !showNext) && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={skipLabel}
@@ -105,19 +108,21 @@ export function CueCard({
       ) : (
         copy
       )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={nextLabel}
-        onPress={next}
-        style={({ pressed }) => [
-          styles.primary,
-          { backgroundColor: theme.accent },
-          pressed && styles.pressed,
-        ]}
-      >
-        <Text style={[styles.buttonText, { color: theme.onAccent }]}>{nextLabel}</Text>
-      </Pressable>
-      {followUpLabel && (
+      {showNext && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={nextLabel}
+          onPress={next}
+          style={({ pressed }) => [
+            styles.primary,
+            { backgroundColor: theme.accent },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Text style={[styles.buttonText, { color: theme.onAccent }]}>{nextLabel}</Text>
+        </Pressable>
+      )}
+      {showNext && followUpLabel && (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={followUpLabel}

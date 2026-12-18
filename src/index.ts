@@ -1,15 +1,22 @@
-export { CueProvider, Spotlight, CueScrollView, useDirector } from './provider';
+export {
+  CueProvider,
+  Spotlight,
+  CueScrollView,
+  useDirector,
+  useSpotlightTarget,
+} from './provider';
 export type { CueProviderProps, SpotlightProps } from './provider';
 export { CueCard, defaultTheme, defaultLabels } from './card';
 export type { CardProps, CueTheme, CueLabels } from './card';
 export { createDirector, director } from './director';
 export type { Director } from './director';
 export { mmkvStorage, memoryStorage } from './storage';
-export { parseTours, loadTours } from './config';
+export { parseTours, loadTours, type TargetDefinition, type TargetRegistry } from './config';
 export type {
   Tour,
   Step,
   ActiveCue,
+  AdvanceOn,
   PlayOptions,
   PlayResult,
   CueActions,

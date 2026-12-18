@@ -1,6 +1,14 @@
-import type { Tour } from './types';
+import type { AdvanceOn, Tour } from './types';
 
-type Targets = Readonly<Record<string, string>>;
+export type TargetDefinition =
+  | string
+  | {
+      screen: string;
+      interactive?: boolean;
+      events?: readonly string[];
+      manual?: boolean;
+    };
+export type TargetRegistry = Readonly<Record<string, TargetDefinition>>;
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -12,7 +20,18 @@ function validId(value: unknown): value is string {
   return label(value, 80) && /^[a-zA-Z0-9._-]+$/.test(value);
 }
 
-function parseTour<Registry extends Targets>(raw: unknown, targets: Registry) {
+// A string registration grants presentation only. Never copy capabilities
+// from the payload, even if the server sends an entire target definition.
+function parseAdvance(value: unknown, definition: TargetDefinition): AdvanceOn | undefined {
+  if (value === 'button') return value;
+  if (typeof definition === 'string' || !definition.interactive) return;
+  if (value === 'target' || value === 'either') return value;
+  if (value === 'manual' && definition.manual) return value;
+  if (record(value) && validId(value.event) && definition.events?.includes(value.event))
+    return { event: value.event };
+}
+
+function parseTour<Registry extends TargetRegistry>(raw: unknown, targets: Registry) {
   if (
     !record(raw) ||
     !validId(raw.id) ||
@@ -35,10 +54,14 @@ function parseTour<Registry extends Targets>(raw: unknown, targets: Registry) {
     )
       return;
     const target = item.target as keyof Registry & string;
+    const definition = targets[target];
+    const advanceOn = parseAdvance(item.advanceOn, definition);
+    if (item.advanceOn !== undefined && !advanceOn) return;
     steps.push({
       id: item.id,
       target,
-      screen: targets[target],
+      screen: typeof definition === 'string' ? definition : definition.screen,
+      ...(advanceOn && { advanceOn }),
       title: item.title,
       body: item.body,
     });
@@ -48,7 +71,10 @@ function parseTour<Registry extends Targets>(raw: unknown, targets: Registry) {
 
 /** Parse untrusted JSON. Only app-owned targets determine routes. An incompatible
  * tour is dropped as a unit, so a missing target cannot change the next action. */
-export function parseTours<const Registry extends Targets>(value: unknown, targets: Registry) {
+export function parseTours<const Registry extends TargetRegistry>(
+  value: unknown,
+  targets: Registry,
+) {
   if (
     !record(value) ||
     value.schemaVersion !== 1 ||
@@ -70,7 +96,7 @@ export function parseTours<const Registry extends Targets>(value: unknown, targe
 /** Fetch one immutable visit's configuration. Network policy belongs to the app. */
 export async function loadTours(
   read: () => Promise<unknown>,
-  targets: Targets,
+  targets: TargetRegistry,
   fallback: readonly Tour[] = [],
 ): Promise<readonly Tour[]> {
   try {

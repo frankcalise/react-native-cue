@@ -19,13 +19,48 @@ export function usePlacement(bounds?: Bounds) {
   );
 }
 
+type Node = React.ComponentRef<typeof View>;
+
+// Inert every branch outside the target, including siblings of its ancestors.
+// Restore pre-existing inert flags when the active target changes.
+function isolate(background: HTMLElement, target?: HTMLElement) {
+  const hidden: HTMLElement[] = [];
+  function hide(element: HTMLElement) {
+    if (element.inert) return;
+    element.inert = true;
+    hidden.push(element);
+  }
+  if (!target || !background.contains(target)) hide(background);
+  else {
+    for (
+      let node = target;
+      node !== background && node.parentElement;
+      node = node.parentElement
+    ) {
+      for (const sibling of Array.from(node.parentElement.children)) {
+        if (sibling !== node && sibling instanceof HTMLElement) hide(sibling);
+      }
+    }
+  }
+  return () =>
+    hidden.forEach((element) => {
+      element.inert = false;
+    });
+}
+
 // React Native Web's View ref is a DOM element. Avoid a DOM global at import time.
 function useModalFocus(
   skip: () => void,
-  content: React.RefObject<React.ComponentRef<typeof View> | null>,
+  content: React.RefObject<Node | null>,
+  target?: Node,
 ) {
-  const dialog = useRef<React.ComponentRef<typeof View>>(null);
+  const dialog = useRef<Node>(null);
   const latestSkip = useRef(skip);
+  const previous = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web') return;
+    previous.current = document.activeElement as HTMLElement | null;
+  }, []);
   useLayoutEffect(() => {
     if (Platform.OS !== 'web') {
       const listener = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -35,44 +70,39 @@ function useModalFocus(
       return () => listener.remove();
     }
     const element = dialog.current as unknown as HTMLElement;
-    const background = content.current as unknown as HTMLElement;
-    const previous = document.activeElement as HTMLElement | null;
-    const inert = background.inert;
+    const control = target as unknown as HTMLElement | undefined;
+    const restore = isolate(content.current as unknown as HTMLElement, control);
     element.setAttribute('role', 'dialog');
-    element.setAttribute('aria-modal', 'true');
+    element.setAttribute('aria-modal', control ? 'false' : 'true');
     element.tabIndex = -1;
-    const focusable = () =>
+    const focusable = (root: HTMLElement) =>
       Array.from(
-        element.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), a[href], [tabindex="0"]',
-        ),
-      );
-    background.inert = true;
+        root.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex="0"]'),
+      ).filter((node) => !node.closest('[inert], [aria-disabled="true"], [disabled]'));
     function onKey(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault();
         latestSkip.current();
       }
       if (event.key !== 'Tab') return;
-      const buttons = focusable();
-      const first = buttons[0] ?? element;
-      const last = buttons[buttons.length - 1] ?? element;
-      if (
-        document.activeElement === element ||
-        !element.contains(document.activeElement) ||
-        (event.shiftKey ? document.activeElement === first : document.activeElement === last)
-      ) {
-        event.preventDefault();
-        (event.shiftKey ? last : first).focus();
-      }
+      const buttons = [...(control ? focusable(control) : []), ...focusable(element)];
+      const index = buttons.indexOf(document.activeElement as HTMLElement);
+      const next = event.shiftKey ? (index <= 0 ? buttons.length - 1 : index - 1) : index + 1;
+      event.preventDefault();
+      (buttons[next] ?? buttons[0] ?? element).focus({ preventScroll: true });
     }
     document.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('keydown', onKey, true);
-      background.inert = inert;
-      if (previous?.isConnected) previous.focus({ preventScroll: true });
+      restore();
     };
-  }, [content]);
+  }, [content, target]);
+  useLayoutEffect(
+    () => () => {
+      if (previous.current?.isConnected) previous.current.focus({ preventScroll: true });
+    },
+    [],
+  );
   useLayoutEffect(() => {
     latestSkip.current = skip;
     if (Platform.OS === 'web') {
@@ -81,6 +111,34 @@ function useModalFocus(
     }
   }, [skip]);
   return dialog;
+}
+
+// Hit-test the actual control, never the decorative padding around it.
+function InputShield({ host, target }: Bounds) {
+  const left = Math.max(0, target.x - host.x);
+  const top = Math.max(0, target.y - host.y);
+  const right = Math.max(0, host.width - (target.x - host.x + target.width));
+  const bottom = Math.max(0, host.height - (target.y - host.y + target.height));
+  return (
+    <>
+      <View
+        collapsable={false}
+        style={{ position: 'absolute', left: 0, right: 0, top: 0, height: top }}
+      />
+      <View
+        collapsable={false}
+        style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: bottom }}
+      />
+      <View
+        collapsable={false}
+        style={{ position: 'absolute', top, bottom, left: 0, width: left }}
+      />
+      <View
+        collapsable={false}
+        style={{ position: 'absolute', top, bottom, right: 0, width: right }}
+      />
+    </>
+  );
 }
 
 // Only this part resets for a new tour. The input shield, focus trap and
@@ -153,6 +211,8 @@ export function Overlay({
   spotlightTransition: Mask = StaticSpotlight,
   spotlightDuration = 260,
   content,
+  dialogID,
+  target,
 }: {
   bounds: Bounds;
   position: NonNullable<ReturnType<typeof placement>>;
@@ -163,9 +223,11 @@ export function Overlay({
   cardTransition: CardTransition;
   spotlightTransition?: SpotlightTransition;
   spotlightDuration?: number;
-  content: React.RefObject<React.ComponentRef<typeof View> | null>;
+  content: React.RefObject<Node | null>;
+  dialogID: string;
+  target?: Node;
 }) {
-  const dialog = useModalFocus(props.skip, content);
+  const dialog = useModalFocus(props.skip, content, target);
   const { x, width, height } = position.hole;
   const { theme } = props;
   const cardWidth = Math.min(theme.maxWidth, bounds.host.width * 0.9);
@@ -198,12 +260,15 @@ export function Overlay({
   return (
     <View
       ref={dialog}
+      nativeID={dialogID}
+      pointerEvents={target ? 'box-none' : 'auto'}
       style={StyleSheet.absoluteFill}
-      accessibilityViewIsModal
+      accessibilityViewIsModal={!target}
       accessibilityLabel={Platform.OS === 'web' ? props.title : undefined}
       onAccessibilityEscape={props.skip}
     >
-      <Layer style={StyleSheet.absoluteFill}>
+      {target && <InputShield {...bounds} />}
+      <Layer pointerEvents="box-none" style={StyleSheet.absoluteFill}>
         <Svg width={bounds.host.width} height={bounds.host.height} pointerEvents="none">
           <Mask
             hole={{ ...position.hole, radius }}

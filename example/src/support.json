@@ -8,20 +8,42 @@
         {
           "id": "find",
           "target": "tracker-link",
+          "advanceOn": "target",
           "title": "Find your tracker",
-          "body": "Tracker keeps your activity history and goals together. Let’s open it."
+          "body": "Tap View Tracker to see your activity and goals."
         },
         {
           "id": "review",
           "target": "daily-goal",
           "title": "Check your current goal",
-          "body": "This is the number of steps you’re aiming for each day. Your weekly chart stays the same when you change it."
+          "body": "This is your daily step target. Next, we’ll try a different one."
         },
         {
           "id": "edit",
           "target": "edit-goal",
+          "advanceOn": "target",
+          "title": "Open the goal editor",
+          "body": "Tap Edit goal to see your options."
+        },
+        {
+          "id": "choose",
+          "target": "goal-options",
+          "advanceOn": { "event": "goal-changed" },
           "title": "Choose a new goal",
-          "body": "Tap Done to close this guide, then select Edit goal and pick the number of steps that suits you."
+          "body": "Pick a different step count. The guide will continue when your goal changes."
+        },
+        {
+          "id": "finish",
+          "target": "edit-goal",
+          "advanceOn": "target",
+          "title": "Finish editing",
+          "body": "Tap Finish editing to close the editor and check your new goal."
+        },
+        {
+          "id": "confirm",
+          "target": "daily-goal",
+          "title": "Your goal has changed",
+          "body": "You can come back to Tracker to adjust your goal at any time."
         }
       ]
     }

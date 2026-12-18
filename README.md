@@ -112,7 +112,7 @@ const journey: Tour[] = [
 - On arrival, the first tour in array order with an unseen step on the focused screen wins. Subsequent steps follow the tour's order. When multiple tours qualify, the final card offers a separate follow-up with its own counter.
 - Next, Open and Done acknowledge the current step. Skip tour, Escape and Android Back mark all currently defined steps of the active tour as seen. A new step added later remains eligible. Done leaves any other tour for a future visit.
 - Use `autoStart={false}` on the provider for manual mode, or `autoStart: false` on individual tours to require an explicit start by ID.
-- A visible tip blocks interaction with the content, including inside the cutout. The web dialog traps Tab and restores focus when the original element still exists.
+- By default a tip blocks interaction everywhere behind it. [Interactive steps](#interactive-steps) can open the highlighted control. The web focus trap includes that control and restores focus when the original element still exists.
 - `CueScrollView` reveals mounted vertical targets immediately. Virtualized rows must be mounted by your app first. For native modals or portals, keep the provider and the highlighted content in the same view hierarchy. A missing or unmeasurable target leaves the screen interactive.
 
 ## React and imperative APIs
@@ -135,15 +135,42 @@ director.start('tracker');
 | `start()` / `start(id)`     | Start the first eligible tour here or resume a named tour at its first unseen step. |
 | `play(tour, options?)`      | Play a standalone tour and await its outcome.                                       |
 | `replay(id)`                | Clear that tour and start from its beginning.                                       |
-| `next()` / `continueTour()` | Acknowledge and advance. The latter accepts a follow-up at the end.                 |
+| `emit(event)`               | Advance only if the current step is waiting for that event.                         |
+| `next()` / `continueTour()` | Advance a button, either or manual step. The latter accepts a follow-up at the end. |
 | `skip()` / `dismiss()`      | Skip the active tour or close it without marking the current step.                  |
 | `reset(id?)`                | Clear one tour or all configured tours without starting them.                       |
 
 The hook exposes `ready`, `screen` and `active`. The imperative director also exposes `getState()`, `subscribe(listener)` and `flush()` for pending writes. For multiple roots, pass a stable `director={createDirector()}` instance to each provider, created once outside render.
 
+## Interactive steps
+
+Wrap the control once. Its existing handler keeps doing the work.
+
+```tsx
+<Spotlight id="edit-goal" interactive>
+  <Button title="Edit goal" onPress={toggleEditing} />
+</Spotlight>
+```
+
+Choose how a step advances with `advanceOn`. You can set it in app code or in a validated JSON guide.
+
+| `advanceOn`                 | What the user does                                                            |
+| --------------------------- | ----------------------------------------------------------------------------- |
+| `'button'` (default)        | Use the tooltip button. The target stays blocked, even if marked interactive. |
+| `'target'`                  | Press the highlighted control. Cue hides the tooltip CTA.                     |
+| `'either'`                  | Press the highlighted control or use the tooltip CTA.                         |
+| `{ event: 'goal-changed' }` | Perform an action that causes the app to call `emit('goal-changed')`.         |
+| `'manual'`                  | Wait for app code to call `next()`.                                           |
+
+For target and either steps, wrap **one direct child** that accepts and forwards `onPress`. Cue calls its original handler with the original arguments, then advances. When the next step is on another screen, that handler owns navigation. Cue waits for the destination to become focused. Using the tooltip CTA still calls `onNavigate`. A custom control that owns its handler internally can use `const onPress = useSpotlightTarget(handlePress)` inside the wrapper.
+
+A press acknowledges activation immediately. For asynchronous work, emit a named event after success from a store subscription or effect. Use the same director as the provider, via `useDirector().emit` or `director.emit`. Events are never queued. The playground observes the goal value so selecting the same goal twice cannot advance the guide.
+
+Only the measured target rectangle receives touches. Keep the wrapper tight around the allowed controls. Skip remains available when a step waits for input, including on the last step. Custom cards should respect `showNext` and provide Skip when it is false.
+
 ## Guided support with Expo Router
 
-Send a user a link to a guide for one task. In the [playground](https://github.com/frankcalise/react-native-cue/tree/main/example/src/app), the route `/guide/8f3k29` loads a [mock response](https://github.com/frankcalise/react-native-cue/blob/main/example/src/support.json). The user previews the steps and taps **Show me**. Cue asks the app to open Today, then Tracker. The final spotlight points out **Edit goal**. The user decides whether to change anything.
+Send a user a link to a guide for one task. In the [playground](https://github.com/frankcalise/react-native-cue/tree/main/example/src/app), the route `/guide/8f3k29` loads a [mock response](https://github.com/frankcalise/react-native-cue/blob/main/example/src/support.json). The user previews the steps and taps **Show me**. The guide starts on Today. The user taps **View Tracker**, reviews their goal, taps **Edit goal**, chooses a different value and finishes editing. The last card confirms the change. Open `/guide/flexible` to allow either the real Tracker button or the tooltip CTA for the first step. Both guides use identical app handlers.
 
 Use `play()` from `useDirector()` or a mounted provider's director. The app owns the request, target registry and navigation. The same provider must stay mounted across all three routes. The [support layout](https://github.com/frankcalise/react-native-cue/blob/main/example/src/app/%28support%29/_layout.tsx) wraps Expo Router’s `Slot`, translates `usePathname()` into a screen name and maps `onNavigate` calls to `router.replace()`.
 
@@ -152,9 +179,10 @@ import { parseTours, useDirector } from 'react-native-cue';
 import { Button, Text } from 'react-native';
 
 const targets = {
-  'tracker-link': 'Today',
+  'tracker-link': { screen: 'Today', interactive: true },
   'daily-goal': 'Tracker',
-  'edit-goal': 'Tracker',
+  'edit-goal': { screen: 'Tracker', interactive: true },
+  'goal-options': { screen: 'Tracker', interactive: true, events: ['goal-changed'] },
 };
 
 function SupportPreview({ payload }: { payload: unknown }) {
@@ -175,6 +203,8 @@ function SupportPreview({ payload }: { payload: unknown }) {
   );
 }
 ```
+
+The local registry grants capabilities. A plain screen name allows button steps only. Other JSON modes require `interactive: true` in the registry and an interactive Spotlight for touch access. Named events must appear in that target's `events` list. Remote manual steps also require `manual: true`. Cue drops the entire tour if a step requests an unapproved mode or event.
 
 - `play(tour, options?)` replaces the current walkthrough. It starts at the first step, even when a configured tour shares its ID. It never registers the guide for auto-start or offers follow-ups.
 - The promise returns a `PlayResult` of `'completed'`, `'skipped'` or `'dismissed'`. Dismissal includes replacement, leaving the expected route and disconnecting the provider. Only Done and Skip run their respective callbacks. Invalid tours and errors thrown by callbacks reject the promise.
@@ -377,7 +407,7 @@ The Expo app lives in [example](https://github.com/frankcalise/react-native-cue/
 | Animations         | Compare a single entrance per tour with an entrance on each step. Slow down the card and spotlight to see how they move.                                          |
 | Director & storage | Skip, restart, switch stores and reset. Device uses AsyncStorage. Memory lasts until the JS process reloads.                                                      |
 | JSON & languages   | Choose English or Español. A [local JSON file](https://github.com/frankcalise/react-native-cue/blob/main/example/src/tours.json) stands in for a server response. |
-| Guided support     | Preview a guide, follow it through Expo Router and try editing the goal.                                                                                          |
+| Guided support     | Tap the real controls, change the goal and compare two guides from the mock support service.                                                                      |
 
 ### Try a support link
 
