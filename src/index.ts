@@ -1,5 +1,6 @@
 export {
   CueProvider,
+  CueRegion,
   Spotlight,
   CueScrollView,
   useDirector,

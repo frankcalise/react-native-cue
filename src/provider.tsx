@@ -78,6 +78,43 @@ export function useDirector() {
   };
 }
 
+const InteractiveTarget = createContext<Node | undefined>(undefined);
+
+// Some native builds ignore experimental_accessibilityOrder. Hide sibling
+// regions declaratively so app-provided accessibility props survive cleanup.
+function useRegionAccessibility(ref: React.RefObject<Node | null>) {
+  const target = useContext(InteractiveTarget);
+  const [hiddenFor, setHiddenFor] = useState<Node>();
+  useLayoutEffect(() => {
+    const region = ref.current;
+    if (
+      !region ||
+      !target ||
+      region === target ||
+      region.contains(target) ||
+      target.contains(region)
+    ) {
+      setHiddenFor(undefined);
+    } else {
+      setHiddenFor(target);
+    }
+  }, [target, ref]);
+  return target && hiddenFor === target
+    ? {
+        accessibilityElementsHidden: true,
+        importantForAccessibility: 'no-hide-descendants' as const,
+        'aria-hidden': true,
+      }
+    : undefined;
+}
+
+/** Group controls that should leave native screen-reader navigation during an interactive step. */
+export function CueRegion(props: ViewProps) {
+  const ref = useRef<Node>(null);
+  const accessibility = useRegionAccessibility(ref);
+  return <View {...props} {...accessibility} collapsable={false} ref={ref} />;
+}
+
 const PressContext = createContext<(() => void) | undefined>(undefined);
 
 function composePress<Args extends unknown[], Result>(
@@ -130,6 +167,7 @@ export function Spotlight({
   const generatedID = useId();
   const nativeID = props.nativeID ?? generatedID;
   const node = useRef<Node>(null);
+  const accessibility = useRegionAccessibility(node);
   const matches =
     cue &&
     (cue.step.target ?? cue.step.id) === id &&
@@ -169,6 +207,7 @@ export function Spotlight({
   return (
     <View
       {...props}
+      {...accessibility}
       ref={node}
       nativeID={interactive && matches ? nativeID : props.nativeID}
       collapsable={false}
@@ -423,7 +462,11 @@ export function CueProvider({
             accessibilityElementsHidden={shielded}
             importantForAccessibility={shielded ? 'no-hide-descendants' : 'auto'}
           >
-            {children}
+            <InteractiveTarget.Provider
+              value={Platform.OS === 'web' ? undefined : allowed?.node}
+            >
+              {children}
+            </InteractiveTarget.Provider>
           </View>
           {position && bounds && props && (
             <Overlay

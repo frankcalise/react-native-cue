@@ -272,6 +272,28 @@ The default card scrolls the heading and body independently of its controls. Wit
 
 Cue requests native accessibility focus on each new heading after a short delay so a closing menu can finish first. Use `useCueFocus(step)` on an accessible `Text` heading in a custom component. To restore focus after completion, Skip or dismissal, pass `returnFocusRef` pointing to a mounted control such as the button that opened the menu. The web focus trap restores focus automatically.
 
+On interactive steps, the screen reader needs to reach the highlighted control as well as the card. Some React Native builds ignore `experimental_accessibilityOrder`. Cue hides unrelated sibling `Spotlight` components from native screen readers while the step is visible. Group other content, like navigation and page summaries, in `CueRegion` to keep it out of the swipe order too. Unwrapped controls can still receive focus. Web handles this automatically.
+
+```tsx
+import { CueRegion, Spotlight } from 'react-native-cue';
+
+function Screen() {
+  return (
+    <>
+      <CueRegion>
+        <PageHeader />
+        <Summary />
+      </CueRegion>
+      <Spotlight id="tracker-link" interactive>
+        <Button title="View Tracker" onPress={openTracker} />
+      </Spotlight>
+    </>
+  );
+}
+```
+
+`CueRegion` renders a React Native `View` and accepts its layout props. A region containing the current target stays available, so put unrelated controls in a separate region. When the step ends, Cue restores the accessibility props supplied by the app.
+
 ```tsx
 function Tip({ step, title, body }: CardProps) {
   const heading = useCueFocus(step);

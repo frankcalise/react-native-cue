@@ -3,6 +3,7 @@ import { act, fireEvent, render } from '@testing-library/react-native';
 import { AccessibilityInfo, Pressable, Text, View } from 'react-native';
 import {
   CueProvider,
+  CueRegion,
   Spotlight,
   createDirector,
   useCueFocus,
@@ -33,13 +34,14 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {});
   View.prototype.getBoundingClientRect = function (this: { props: { testID?: string } }) {
-    return this.props.testID === 'save'
+    return this.props.testID === 'save' || this.props.testID === 'share'
       ? { x: 10, y: 40, width: 100, height: 40 }
       : { x: 0, y: 0, width: 390, height: 800 };
   };
 });
 afterEach(() => {
   delete View.prototype.getBoundingClientRect;
+  delete View.prototype.contains;
   jest.restoreAllMocks();
   jest.useRealTimers();
 });
@@ -154,4 +156,63 @@ it('cancels stale focus requests on a delayed navigation handoff and unmount', a
   await ui.unmount();
   await advance(500);
   expect(AccessibilityInfo.sendAccessibilityEvent).not.toHaveBeenCalled();
+});
+
+it('keeps the interactive target and its nested controls accessible, then restores sibling regions', async () => {
+  const director = createDirector();
+  const flow: Tour[] = [
+    {
+      ...tours[0],
+      steps: [
+        { ...tours[0].steps[0], advanceOn: 'target' },
+        { ...tours[0].steps[1], target: 'share', advanceOn: 'either' },
+      ],
+    },
+  ];
+  // Jest has no native tree. Model a group containing Save and a nested label.
+  type MockNode = { props: { testID?: string } };
+  View.prototype.contains = function (this: MockNode, other: MockNode) {
+    return (
+      (this.props.testID === 'group' && other.props.testID === 'save') ||
+      (this.props.testID === 'save' && other.props.testID === 'label')
+    );
+  };
+  const ui = await render(
+    <CueProvider director={director} tours={flow}>
+      <CueRegion testID="nav" importantForAccessibility="yes">
+        <Text>Navigation</Text>
+      </CueRegion>
+      <CueRegion testID="group">
+        <Spotlight id="save" testID="save" interactive>
+          <Pressable onPress={jest.fn()}>
+            <CueRegion testID="label">
+              <Text>Save</Text>
+            </CueRegion>
+          </Pressable>
+        </Spotlight>
+      </CueRegion>
+      <Spotlight id="share" testID="share" interactive>
+        <Pressable onPress={jest.fn()}>
+          <Text>Share</Text>
+        </Pressable>
+      </Spotlight>
+    </CueProvider>,
+  );
+  await advance(60);
+  expect(ui.getByText('First')).toBeTruthy();
+  expect(ui.queryByText('Navigation')).toBeNull();
+  expect(ui.getByText('Save')).toBeTruthy();
+  expect(ui.queryByText('Share')).toBeNull();
+  await fireEvent.press(ui.getByText('Save'));
+  await advance(60);
+  expect(ui.getByText('Second')).toBeTruthy();
+  expect(ui.queryByText('Navigation')).toBeNull();
+  expect(ui.queryByText('Save')).toBeNull();
+  expect(ui.getByText('Share')).toBeTruthy();
+  await fireEvent.press(ui.getByText('Share'));
+  await advance(60);
+  expect(ui.getByText('Navigation')).toBeTruthy();
+  expect(ui.getByTestId('nav').props.importantForAccessibility).toBe('yes');
+  expect(ui.getByText('Save')).toBeTruthy();
+  expect(ui.getByText('Share')).toBeTruthy();
 });
