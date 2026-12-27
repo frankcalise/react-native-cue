@@ -35,7 +35,10 @@ export type Director = CueActions & {
   /** Resolves when all writes issued so far have settled. */
   flush(): Promise<void>;
   /** Managed by CueProvider. Returns a disposer. */
-  connect(options: DirectorOptions, screen?: string): () => void;
+  connect<Screen extends string = string>(
+    options: DirectorOptions<Screen>,
+    screen?: Screen,
+  ): () => void;
   setScreen(screen: string): void;
   /** Managed by Spotlight. Ignore stale presses after a step changes. */
   targetPressed(cue: ActiveCue): void;
@@ -248,10 +251,13 @@ export function createDirector(): Director {
       };
     },
     flush: () => writes,
-    connect(options, screen = 'default') {
+    connect(options, initialScreen) {
+      const screen = initialScreen ?? 'default';
       if (session) throw new Error('Use createDirector() for each simultaneous CueProvider.');
       validate(options.tours);
-      const current = { ...options };
+      // One director can be reconnected to different navigators. The screen
+      // union belongs to this connection, while stored state uses strings.
+      const current = { ...options } as DirectorOptions;
       session = current;
       progress = new Map();
       state = { ready: false, screen };

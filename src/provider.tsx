@@ -252,10 +252,12 @@ export function CueScrollView({
   );
 }
 
-export interface CueProviderProps extends DirectorOptions {
+export interface CueProviderProps<
+  Screen extends string = string,
+> extends DirectorOptions<Screen> {
   children: React.ReactNode;
   director?: Director;
-  screen?: string;
+  screen?: Screen;
   theme?: Partial<CueTheme>;
   translate?: (value: string) => string;
   labels?: Partial<CueLabels>;
@@ -276,6 +278,9 @@ export interface CueProviderProps extends DirectorOptions {
 
 const identity = (value: string) => value;
 
+export function CueProvider<Screen extends string = string>(
+  props: CueProviderProps<Screen>,
+): React.JSX.Element;
 export function CueProvider({
   children,
   director = shared,

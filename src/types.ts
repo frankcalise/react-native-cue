@@ -1,12 +1,12 @@
 export type AdvanceOn = 'button' | 'target' | 'either' | 'manual' | { event: string };
 
-export type Step = {
+export type Step<Screen extends string = string> = {
   /** A stable progress key within this tour. */
   id: string;
   /** The Spotlight id. Defaults to the step id. */
   target?: string;
   /** Omit for a single-screen tour. */
-  screen?: string;
+  screen?: Screen;
   title: string;
   body: string;
   /** A label for the explicit cross-screen action. */
@@ -15,10 +15,10 @@ export type Step = {
   advanceOn?: AdvanceOn;
 };
 
-export type Tour = {
+export type Tour<Screen extends string = string> = {
   id: string;
   title: string;
-  steps: readonly Step[];
+  steps: readonly Step<Screen>[];
   /** Set false for tours that can only be started explicitly. */
   autoStart?: boolean;
 };
@@ -44,14 +44,14 @@ export type DirectorState = {
   active?: ActiveCue;
 };
 
-export type DirectorOptions = {
-  tours: readonly Tour[];
+export type DirectorOptions<Screen extends string = string> = {
+  tours: readonly Tour<Screen>[];
   storage?: CueStorage;
   namespace?: string;
   /** Omit for progress shared on this installation. */
   scope?: string;
   autoStart?: boolean;
-  onNavigate?: (screen: string) => void;
+  onNavigate?: (screen: Screen) => void;
   onError?: (error: unknown) => void;
 };
 
