@@ -7,7 +7,6 @@ import {
 } from './motion';
 import {
   cloneElement,
-  forwardRef,
   useImperativeHandle,
   createContext,
   isValidElement,
@@ -193,43 +192,44 @@ export function useCueReveal(reveal: Readonly<Record<string, () => void>>, scree
   }, [cue, screen, width, height, fontScale, refresh]);
 }
 
-export const CueScrollView = forwardRef<ScrollViewInstance, ScrollViewProps>(
-  function CueScrollView({ onLayout, onMomentumScrollEnd, onScrollEndDrag, ...props }, ref) {
-    const scroll = useRef<ScrollViewInstance>(null);
-    useImperativeHandle(ref, () => scroll.current!, []);
-    const context = useContext(TargetContext);
-    return (
-      <ScrollContext.Provider value={scroll}>
-        <ScrollView
-          {...props}
-          ref={scroll}
-          scrollEnabled={context?.interacting ? false : props.scrollEnabled}
-          removeClippedSubviews={false}
-          onLayout={(event) => {
-            onLayout?.(event);
-            context?.refresh();
-          }}
-          onScrollEndDrag={(event) => {
-            onScrollEndDrag?.(event);
-            context?.refresh();
-          }}
-          onMomentumScrollEnd={(event) => {
-            onMomentumScrollEnd?.(event);
-            context?.refresh();
-          }}
-        />
-      </ScrollContext.Provider>
-    );
-  },
-);
+export function CueScrollView({
+  ref,
+  onLayout,
+  onMomentumScrollEnd,
+  onScrollEndDrag,
+  ...props
+}: ScrollViewProps & React.RefAttributes<ScrollViewInstance>) {
+  const scroll = useRef<ScrollViewInstance>(null);
+  useImperativeHandle(ref, () => scroll.current!, []);
+  const context = useContext(TargetContext);
+  return (
+    <ScrollContext.Provider value={scroll}>
+      <ScrollView
+        {...props}
+        ref={scroll}
+        scrollEnabled={context?.interacting ? false : props.scrollEnabled}
+        removeClippedSubviews={false}
+        onLayout={(event) => {
+          onLayout?.(event);
+          context?.refresh();
+        }}
+        onScrollEndDrag={(event) => {
+          onScrollEndDrag?.(event);
+          context?.refresh();
+        }}
+        onMomentumScrollEnd={(event) => {
+          onMomentumScrollEnd?.(event);
+          context?.refresh();
+        }}
+      />
+    </ScrollContext.Provider>
+  );
+}
 
 export interface CueProviderProps extends DirectorOptions {
   children: React.ReactNode;
   director?: Director;
   screen?: string;
-  /** Hide the overlay without changing the active step or saved progress. */
-  suspended?: boolean;
-  onTargetUnavailable?: (event: TargetUnavailable) => void;
   theme?: Partial<CueTheme>;
   translate?: (value: string) => string;
   labels?: Partial<CueLabels>;
@@ -243,6 +243,9 @@ export interface CueProviderProps extends DirectorOptions {
   spotlightTransition?: SpotlightTransition;
   /** Spotlight and card movement duration in milliseconds. Defaults to 260. */
   spotlightDuration?: number;
+  /** Hide the overlay without changing the active step or saved progress. */
+  suspended?: boolean;
+  onTargetUnavailable?: (event: TargetUnavailable) => void;
 }
 
 const identity = (value: string) => value;
