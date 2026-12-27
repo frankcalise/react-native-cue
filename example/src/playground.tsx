@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { MovingSpotlight } from 'react-native-cue/reanimated';
 import { Animations } from './animations';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Feather from '@expo/vector-icons/Feather';
@@ -94,8 +94,16 @@ const intro: Tour[] = [
   },
 ];
 
-function Home({ open }: { open: (i: number) => void }) {
-  const wide = useWindowDimensions().width >= 900;
+function Home({
+  open,
+  trigger,
+}: {
+  open: (i: number) => void;
+  trigger: React.RefObject<React.ComponentRef<typeof Pressable> | null>;
+}) {
+  const { width, fontScale } = useWindowDimensions();
+  const wide = width >= 900;
+  const largeText = width / fontScale < 320;
   const { replay } = useDirector();
   return (
     <SafeAreaView style={s.page}>
@@ -106,7 +114,7 @@ function Home({ open }: { open: (i: number) => void }) {
             { gap: wide ? 36 : 18, maxWidth: wide ? 1080 : 570, paddingTop: wide ? 52 : 16 },
           ]}
         >
-          <View style={s.row}>
+          <View style={largeText ? { gap: 8, alignItems: 'flex-start' } : s.row}>
             <Mark />
             <Text
               style={{
@@ -114,7 +122,7 @@ function Home({ open }: { open: (i: number) => void }) {
                 fontWeight: '700',
                 color: ink,
                 letterSpacing: -0.5,
-                flex: 1,
+                flex: largeText ? undefined : 1,
               }}
             >
               react-native-cue
@@ -136,14 +144,14 @@ function Home({ open }: { open: (i: number) => void }) {
                 wide && { flex: 1 },
               ]}
             >
-              <Stage />
+              {!largeText && <Stage />}
               <Text
                 style={{
                   fontWeight: '900',
-                  fontSize: wide ? 82 : 62,
+                  fontSize: largeText ? 32 : wide ? 82 : 62,
                   letterSpacing: -3.5,
                   color: 'white',
-                  lineHeight: wide ? 92 : 66,
+                  lineHeight: largeText ? 36 : wide ? 92 : 66,
                 }}
               >
                 Cue
@@ -153,7 +161,7 @@ function Home({ open }: { open: (i: number) => void }) {
                   fontSize: wide ? 21 : 17,
                   lineHeight: wide ? 28 : 23,
                   color: '#f4eaff',
-                  maxWidth: '60%',
+                  maxWidth: largeText ? '100%' : '60%',
                   fontWeight: '500',
                 }}
               >
@@ -161,6 +169,7 @@ function Home({ open }: { open: (i: number) => void }) {
               </Text>
               <Spotlight id="play" radius={20} style={{ marginTop: 6 }}>
                 <Button
+                  ref={trigger}
                   text="Play intro"
                   icon="play"
                   tone="gold"
@@ -224,6 +233,7 @@ function Home({ open }: { open: (i: number) => void }) {
 }
 
 export function Playground() {
+  const trigger = useRef<React.ComponentRef<typeof Pressable>>(null);
   const [scene, setScene] = useState<number>();
   const Scene = scene === undefined ? undefined : examples[scene].Scene;
   useEffect(() => {
@@ -236,8 +246,13 @@ export function Playground() {
   }, [Scene]);
   if (!Scene)
     return (
-      <CueProvider tours={intro} autoStart={false} spotlightTransition={MovingSpotlight}>
-        <Home open={setScene} />
+      <CueProvider
+        tours={intro}
+        returnFocusRef={trigger}
+        autoStart={false}
+        spotlightTransition={MovingSpotlight}
+      >
+        <Home open={setScene} trigger={trigger} />
       </CueProvider>
     );
   return (

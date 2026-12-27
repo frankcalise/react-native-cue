@@ -32,3 +32,4 @@ export {
   type CardMotion,
 } from './motion';
 export type { SpotlightTransition, SpotlightTransitionProps } from './spotlight';
+export { useCueFocus, type FocusRef } from './focus';

@@ -1,5 +1,7 @@
 import type { CardMotion } from './motion';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useLayoutEffect, useRef } from 'react';
+import { useCueFocus } from './focus';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ActiveCue, CueActions } from './types';
 
 export interface CueTheme {
@@ -74,11 +76,17 @@ export function CueCard({
   copyMotion: Copy,
   duration = 260,
 }: CardProps & { copyMotion?: CardMotion['Copy']; duration?: number }) {
+  const heading = useCueFocus(step);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useLayoutEffect(() => {
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [step]);
   const copy = (
     <>
       <Text
         accessibilityRole="header"
-        accessibilityLiveRegion="polite"
+        ref={heading}
+        accessible
         style={[styles.heading, { color: theme.text }]}
       >
         {title}
@@ -101,13 +109,15 @@ export function CueCard({
           </Pressable>
         )}
       </View>
-      {Copy ? (
-        <Copy stepKey={step.id} duration={duration}>
-          {copy}
-        </Copy>
-      ) : (
-        copy
-      )}
+      <ScrollView ref={scroll} bounces={false} keyboardShouldPersistTaps="handled">
+        {Copy ? (
+          <Copy stepKey={step.id} duration={duration}>
+            {copy}
+          </Copy>
+        ) : (
+          copy
+        )}
+      </ScrollView>
       {showNext && (
         <Pressable
           accessibilityRole="button"
@@ -137,7 +147,7 @@ export function CueCard({
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: 22, paddingTop: 6, paddingBottom: 20 },
+  body: { flexShrink: 1, paddingHorizontal: 22, paddingTop: 6, paddingBottom: 20 },
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',

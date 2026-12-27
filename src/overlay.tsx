@@ -148,6 +148,7 @@ function TourCard({
   transition,
   cardEntrance,
   renderCard,
+  renderActions,
   maxHeight,
   motion,
   duration,
@@ -156,6 +157,7 @@ function TourCard({
   transition?: Transition;
   cardEntrance: CardEntrance;
   renderCard?: RenderCard;
+  renderActions?: RenderCard;
   maxHeight: number;
   motion?: CardMotion;
   duration: number;
@@ -185,17 +187,20 @@ function TourCard({
         },
       ]}
     >
-      <ScrollView ref={scroll} bounces={false} keyboardShouldPersistTaps="handled">
-        {renderCard ? (
-          renderCard(props)
-        ) : (
-          <CueCard
-            {...props}
-            copyMotion={cardEntrance === 'step' && transition ? undefined : motion?.Copy}
-            duration={duration}
-          />
-        )}
-      </ScrollView>
+      {renderCard ? (
+        <>
+          <ScrollView ref={scroll} bounces={false} keyboardShouldPersistTaps="handled">
+            {renderCard(props)}
+          </ScrollView>
+          {renderActions?.(props)}
+        </>
+      ) : (
+        <CueCard
+          {...props}
+          copyMotion={cardEntrance === 'step' && transition ? undefined : motion?.Copy}
+          duration={duration}
+        />
+      )}
     </Entrance>
   );
 }
@@ -205,6 +210,7 @@ export function Overlay({
   position,
   props,
   renderCard,
+  renderActions,
   transition,
   cardEntrance,
   cardTransition,
@@ -218,6 +224,7 @@ export function Overlay({
   position: NonNullable<ReturnType<typeof placement>>;
   props: CardProps;
   renderCard?: RenderCard;
+  renderActions?: RenderCard;
   transition?: Transition;
   cardEntrance: CardEntrance;
   cardTransition: CardTransition;
@@ -252,6 +259,7 @@ export function Overlay({
       transition={transition}
       cardEntrance={cardEntrance}
       renderCard={renderCard}
+      renderActions={renderActions}
       maxHeight={position.card.maxHeight}
       motion={motion}
       duration={spotlightDuration}

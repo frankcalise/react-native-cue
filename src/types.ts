@@ -42,6 +42,8 @@ export type DirectorState = {
   ready: boolean;
   screen: string;
   active?: ActiveCue;
+  /** Waiting for a destination screen between steps. */
+  navigating?: boolean;
 };
 
 export type DirectorOptions = {

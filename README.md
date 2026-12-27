@@ -259,15 +259,63 @@ The same two-step tour uses the default card, a Midnight theme and a custom mile
 Override any of `backdrop`, `outline`, `surface`, `text`, `muted`, `accent`, `onAccent`, `cardRadius` and `maxWidth` through `theme`. For a custom layout, `renderCard` receives [CardProps](https://github.com/frankcalise/react-native-cue/blob/main/src/card.tsx) with translated text, progress and actions. Keep all relevant actions accessible in a custom card, including Skip and the optional follow-up.
 
 ```tsx
-import { CueCard, CueProvider } from 'react-native-cue';
+import { CueProvider } from 'react-native-cue';
 
-<CueProvider
-  tours={tours}
-  theme={{ accent: '#ffda74', onAccent: '#271e3a', cardRadius: 28 }}
-  renderCard={(props) => <CueCard {...props} />}
->
+<CueProvider tours={tours} theme={{ accent: '#ffda74', onAccent: '#271e3a', cardRadius: 28 }}>
   <Screens />
 </CueProvider>;
+```
+
+### Large text and screen readers
+
+The default card scrolls the heading and body independently of its controls. With a custom card, place scrollable content in `renderCard` and put buttons in `renderActions`. Both receive the same props. Keep the footer compact enough for the available space and respect `showNext` on interactive steps.
+
+Cue requests native accessibility focus on each new heading after a short delay so a closing menu can finish first. Use `useCueFocus(step)` on an accessible `Text` heading in a custom component. To restore focus after completion, Skip or dismissal, pass `returnFocusRef` pointing to a mounted control such as the button that opened the menu. The web focus trap restores focus automatically.
+
+```tsx
+function Tip({ step, title, body }: CardProps) {
+  const heading = useCueFocus(step);
+  return (
+    <View>
+      <Text ref={heading} accessible accessibilityRole="header">
+        {title}
+      </Text>
+      <Text>{body}</Text>
+    </View>
+  );
+}
+
+function Guides() {
+  const trigger = useRef<React.ComponentRef<typeof Pressable>>(null);
+  return (
+    <CueProvider
+      tours={tours}
+      autoStart={false}
+      returnFocusRef={trigger}
+      renderCard={(props) => <Tip {...props} />}
+      renderActions={({
+        skip,
+        skipLabel,
+        showNext,
+        next,
+        nextLabel,
+        followUpLabel,
+        continueTour,
+      }) => (
+        <View>
+          {showNext && <Button title={nextLabel} onPress={next} />}
+          {followUpLabel && <Button title={followUpLabel} onPress={continueTour} />}
+          <Button title={skipLabel} onPress={skip} />
+        </View>
+      )}
+    >
+      <Pressable ref={trigger} onPress={() => director.replay('intro')}>
+        <Text>Play intro</Text>
+      </Pressable>
+      <Screens />
+    </CueProvider>
+  );
+}
 ```
 
 ### Move the card and spotlight together

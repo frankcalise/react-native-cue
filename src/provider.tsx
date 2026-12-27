@@ -1,3 +1,4 @@
+import { useReturnFocus, type FocusRef } from './focus';
 import type { SpotlightTransition } from './spotlight';
 import {
   useReducedMotion,
@@ -221,6 +222,10 @@ export interface CueProviderProps extends DirectorOptions {
   translate?: (value: string) => string;
   labels?: Partial<CueLabels>;
   renderCard?: RenderCard;
+  /** Fixed footer below a custom renderCard's scrollable content. */
+  renderActions?: RenderCard;
+  /** Native accessibility focus destination after the tour ends. */
+  returnFocusRef?: FocusRef;
   transition?: Transition;
   /** When to play the configured entrance. Defaults to once per tour. */
   cardEntrance?: CardEntrance;
@@ -249,6 +254,8 @@ export function CueProvider({
   theme,
   labels,
   renderCard,
+  renderActions,
+  returnFocusRef,
   transition,
   cardEntrance = 'tour',
   cardTransition = 'follow',
@@ -344,6 +351,7 @@ export function CueProvider({
   const position = usePlacement(bounds);
   const visible = !!position;
   const mode = presented?.step.advanceOn ?? 'button';
+  useReturnFocus(returnFocusRef, !!state.active || !!state.navigating, visible);
   const showNext = mode === 'button' || mode === 'either';
   // Keep the old frame shielded while the next anchor is being measured.
   const allowed =
@@ -426,6 +434,7 @@ export function CueProvider({
               dialogID={dialogID}
               target={allowed?.node}
               renderCard={renderCard}
+              renderActions={renderActions}
               cardEntrance={cardEntrance}
               cardTransition={cardTransition}
               transition={reducedMotion ? undefined : transition}
