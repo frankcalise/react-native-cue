@@ -13,7 +13,10 @@ export type Anchor = {
   nativeID: string;
   interactive: boolean;
   cue: ActiveCue;
-  scroll: React.RefObject<ScrollViewInstance | null> | null;
+  scroll: {
+    ref: React.RefObject<ScrollViewInstance | null>;
+    dragging: React.RefObject<boolean>;
+  } | null;
   radius: number;
   padding: number;
 };
@@ -64,6 +67,16 @@ export function useTargetFrame(
       refresh();
     }
     function wait(reason: TargetUnavailable['reason']) {
+      // A target can stay offscreen or unstable for the entire gesture.
+      // Scroll and drag-end events will request the next measurement.
+      if (
+        (reason === 'offscreen' || reason === 'unstable') &&
+        anchor?.scroll?.dragging.current
+      ) {
+        setFrame(undefined);
+        deadline.current = undefined;
+        return;
+      }
       if (deadline.current !== undefined && performance.now() < deadline.current) {
         request = requestAnimationFrame(measure);
         return;
@@ -84,11 +97,13 @@ export function useTargetFrame(
     // Share one elapsed-time budget across layout events and late mounts.
     // A successful measurement or an explicit retry gets a fresh budget.
     function start(mode: 'measure' | 'reveal') {
-      // A scroll event must not move the list. Conversely, drag/momentum end
-      // can request a reveal while a measurement is already in flight.
-      revealPending = mode === 'reveal';
       deadline.current ??= performance.now() + TARGET_TIMEOUT_MS;
-      if (request !== undefined) return;
+      // A scroll event can share a queued reveal, but cannot cancel or start one.
+      if (request !== undefined) {
+        if (mode === 'reveal') revealPending = true;
+        return;
+      }
+      revealPending = mode === 'reveal';
       previous = undefined;
       request = requestAnimationFrame(measure);
     }
@@ -101,7 +116,8 @@ export function useTargetFrame(
       const { node, scroll, padding, radius } = anchor;
       const root = host.current.getBoundingClientRect();
       const target = node.getBoundingClientRect();
-      const inner = scroll?.current?.getInnerViewRef();
+      const list = scroll?.ref.current;
+      const inner = list?.getInnerViewRef();
       const viewport = inner?.parentElement;
       const offset =
         viewport && inner?.contains(node)
@@ -121,9 +137,10 @@ export function useTargetFrame(
             Math.abs(last.host[key] - root[key]) < 0.5,
         );
       previous = bounds;
-      if (offset !== undefined && revealPending) {
+      // The gesture can start before the step or between scheduling and this frame.
+      if (offset !== undefined && revealPending && !scroll?.dragging.current) {
         revealPending = false;
-        scroll?.current?.scrollTo({ y: offset, animated: false });
+        list?.scrollTo({ y: offset, animated: false });
       }
       if (
         ![target, root].every(

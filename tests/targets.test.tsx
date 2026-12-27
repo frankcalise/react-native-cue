@@ -304,53 +304,136 @@ it('gives retry a full second even when a layout refresh is already pending', as
   expect(fail).toHaveBeenCalledTimes(2);
 });
 
+async function renderScrollStep(
+  advanceOn: 'target' | 'either',
+  initialY = target.y,
+  autoStart = true,
+) {
+  const director = createDirector();
+  const ref = createRef<ScrollViewInstance>();
+  const flow = [{ ...tour, steps: [{ ...tour.steps[0], advanceOn }] }];
+  let offset = 0;
+  const scrollTo = jest.fn(({ y }: { y: number }) => {
+    offset = y;
+  });
+  const onScroll = jest.fn();
+  const onBegin = jest.fn();
+  const onEnd = jest.fn();
+  const fail = jest.fn();
+  let y = initialY;
+  measure = () => ({ ...target, y: y - offset });
+  const ui = await render(
+    <CueProvider
+      director={director}
+      tours={flow}
+      autoStart={autoStart}
+      onTargetUnavailable={fail}
+    >
+      <CueScrollView
+        ref={ref}
+        testID="list"
+        onScroll={onScroll}
+        onScrollBeginDrag={onBegin}
+        onScrollEndDrag={onEnd}
+        onMomentumScrollEnd={onEnd}
+      >
+        <Spotlight testID="row" id="row" interactive>
+          <Text>Control</Text>
+        </Spotlight>
+      </CueScrollView>
+    </CueProvider>,
+  );
+  Object.assign(ref.current!, {
+    getInnerViewRef: () => ({
+      contains: () => true,
+      parentElement: { getBoundingClientRect: () => host },
+      getBoundingClientRect: () => ({ ...host, height: 1600, y: -offset }),
+    }),
+    scrollTo,
+  });
+  const list = ui.getByTestId('list');
+  const event = () => ({ nativeEvent: { contentOffset: { x: 0, y: offset } } });
+  return {
+    ui,
+    list,
+    director,
+    scrollTo,
+    onBegin,
+    onScroll,
+    onEnd,
+    fail,
+    event,
+    moveTarget: (nextY: number) => {
+      y = nextY;
+    },
+    scrollBy: async (dy: number) => {
+      offset += dy;
+      await fireEvent.scroll(list, event());
+    },
+  };
+}
+
+it.each(['entry', 'content resize'] as const)(
+  'keeps the reveal queued on %s when a scroll event arrives before measurement',
+  async (trigger) => {
+    const { ui, list, scrollTo, fail, moveTarget, scrollBy } = await renderScrollStep(
+      'target',
+      trigger === 'entry' ? 1100 : target.y,
+    );
+    if (trigger === 'content resize') {
+      await advance(2);
+      expect(ui.getByText('A tip')).toBeTruthy();
+      moveTarget(1100);
+      await fireEvent(list, 'contentSizeChange', 390, 1600);
+    }
+    await scrollBy(10);
+    await advance(70);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith({ y: 372, animated: false });
+    expect(ui.getByText('A tip')).toBeTruthy();
+    expect(fail).not.toHaveBeenCalled();
+  },
+);
+
+it('defers a reveal when a step starts during a drag, even between scroll events', async () => {
+  const { ui, list, director, onBegin, onEnd, scrollTo, event, scrollBy, fail } =
+    await renderScrollStep('target', 1100, false);
+  await fireEvent(list, 'scrollBeginDrag', event());
+  expect(onBegin).toHaveBeenCalledWith(expect.objectContaining(event()));
+  await act(async () => {
+    director.replay(tour.id);
+  });
+  await advance(2);
+  expect(scrollTo).not.toHaveBeenCalled();
+  await scrollBy(25);
+  await fireEvent(list, 'contentSizeChange', 390, 1600);
+  // Holding the drag longer than the timeout must not dismiss the tour.
+  await advance(75);
+  expect(fail).not.toHaveBeenCalled();
+  expect(scrollTo).not.toHaveBeenCalled();
+  await fireEvent(list, 'scrollEndDrag', event());
+  expect(onEnd).toHaveBeenCalledWith(expect.objectContaining(event()));
+  await scrollBy(5);
+  await advance(70);
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+  expect(ui.getByText('A tip')).toBeTruthy();
+  expect(fail).not.toHaveBeenCalled();
+});
+
 it.each([
   ['target', 'scrollEndDrag'],
   ['either', 'momentumScrollEnd'],
 ] as const)(
   'measures %s steps without fighting a drag and reveals again on %s',
   async (advanceOn, end) => {
-    const director = createDirector();
-    const ref = createRef<ScrollViewInstance>();
-    const flow = [{ ...tour, steps: [{ ...tour.steps[0], advanceOn }] }];
-    let offset = 0;
-    const scrollTo = jest.fn(({ y }: { y: number }) => {
-      offset = y;
-    });
-    const onScroll = jest.fn();
-    const onEnd = jest.fn();
-    measure = () => ({ ...target, y: target.y - offset });
-    const ui = await render(
-      <CueProvider director={director} tours={flow}>
-        <CueScrollView
-          ref={ref}
-          testID="list"
-          onScroll={onScroll}
-          onScrollEndDrag={onEnd}
-          onMomentumScrollEnd={onEnd}
-        >
-          <Spotlight testID="row" id="row" interactive>
-            <Text>Control</Text>
-          </Spotlight>
-        </CueScrollView>
-      </CueProvider>,
-    );
-    Object.assign(ref.current!, {
-      getInnerViewRef: () => ({
-        contains: () => true,
-        parentElement: { getBoundingClientRect: () => host },
-        getBoundingClientRect: () => ({ ...host, height: 1600, y: -offset }),
-      }),
-      scrollTo,
-    });
+    const { ui, list, director, scrollTo, onScroll, onEnd, event, scrollBy } =
+      await renderScrollStep(advanceOn);
     await advance(2);
     expect(ui.getByText('A tip')).toBeTruthy();
-    const list = ui.getByTestId('list');
-    const event = () => ({ nativeEvent: { contentOffset: { x: 0, y: offset } } });
-    // Native scroll events can still arrive after scrollEnabled becomes false.
+    // Exercise a full drag and trailing momentum events without a drag callback.
+    if (end === 'scrollEndDrag') await fireEvent(list, 'scrollBeginDrag', event());
     for (let i = 1; i <= 12; i++) {
-      offset = i * 25;
-      await fireEvent.scroll(list, event());
+      await scrollBy(25);
       await advance(1);
     }
     expect(onScroll).toHaveBeenCalledTimes(12);
@@ -358,7 +441,7 @@ it.each([
     await advance(2);
     expect(scrollTo).not.toHaveBeenCalled();
     expect(ui.queryByText('A tip')).toBeNull();
-    // The previous measurement is still waiting for the offscreen target.
+    // A momentum-end reveal can also arrive while measurement is still pending.
     await fireEvent(list, end, event());
     await advance(3);
     expect(onEnd).toHaveBeenCalledTimes(1);

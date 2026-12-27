@@ -50,7 +50,7 @@ const TargetContext = createContext<{
   refresh: () => void;
   measureOnly: () => void;
 } | null>(null);
-const ScrollContext = createContext<React.RefObject<ScrollViewInstance | null> | null>(null);
+const ScrollContext = createContext<Anchor['scroll']>(null);
 
 export function useDirector() {
   const director = useContext(DirectorContext);
@@ -201,14 +201,17 @@ export function CueScrollView({
   onScroll,
   onContentSizeChange,
   onMomentumScrollEnd,
+  onScrollBeginDrag,
   onScrollEndDrag,
   ...props
 }: ScrollViewProps & React.RefAttributes<ScrollViewInstance>) {
   const scroll = useRef<ScrollViewInstance>(null);
+  const dragging = useRef(false);
+  const container = useMemo(() => ({ ref: scroll, dragging }), []);
   useImperativeHandle(ref, () => scroll.current!, []);
   const context = useContext(TargetContext);
   return (
-    <ScrollContext.Provider value={scroll}>
+    <ScrollContext.Provider value={container}>
       <ScrollView
         {...props}
         ref={scroll}
@@ -230,7 +233,12 @@ export function CueScrollView({
           onContentSizeChange?.(width, height);
           context?.refresh();
         }}
+        onScrollBeginDrag={(event) => {
+          dragging.current = true;
+          onScrollBeginDrag?.(event);
+        }}
         onScrollEndDrag={(event) => {
+          dragging.current = false;
           onScrollEndDrag?.(event);
           context?.refresh();
         }}
