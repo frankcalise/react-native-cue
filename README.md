@@ -117,12 +117,14 @@ const journey: Tour[] = [
 
 ### Scrolling and unavailable targets
 
-`CueScrollView` reveals mounted vertical targets automatically. Its ref exposes the underlying React Native scroll view, including `scrollTo`. For a virtualized list or a custom wrapper, register a reveal function in a component **inside the provider and outside the row**. Cue calls it before measurement on step entry, resume, resize and font-scale changes. The optional second argument scopes the hook to a screen.
+`CueScrollView` reveals mounted vertical targets automatically. It remeasures on scroll and content size changes and forwards the original events to your handlers. Its ref exposes the underlying React Native scroll view, including `scrollTo`. For a virtualized list or a custom wrapper, register a reveal function in a component **inside the provider and outside the row**. Cue calls it before measurement on step entry, resume, resize and font-scale changes. The optional second argument scopes the reveal callback to a screen.
+
+`useCueReveal` returns a stable `refresh` function. Call it after a delayed scroll, a foldable layout change or another movement that doesn't trigger the target's own `onLayout`. It only remeasures the current step, so it won't run your reveal callback again. Repeated calls share a pending measurement. Use `useCueReveal({})` if you only need to refresh.
 
 ```tsx
 function TrackerList() {
   const list = useRef<FlatList<Day>>(null);
-  useCueReveal(
+  const refresh = useCueReveal(
     {
       goal: () => list.current?.scrollToIndex({ index: 30, animated: false }),
     },
@@ -133,6 +135,8 @@ function TrackerList() {
     <FlatList
       ref={list}
       data={days}
+      onScroll={refresh}
+      onContentSizeChange={refresh}
       getItemLayout={(_, index) => ({ length: 64, offset: 64 * index, index })}
       renderItem={({ item, index }) =>
         index === 30 ? (
@@ -148,7 +152,7 @@ function TrackerList() {
 }
 ```
 
-When neither side fits, Cue pins the card to a safe edge and may cover part of the target. If a target still cannot be shown after 60 measurement frames, Cue leaves the screen interactive and calls `onTargetUnavailable({ tour, step, reason, retry })`. Reasons are `missing`, `offscreen`, `unmeasurable` and `unstable`. A late mount or layout change can still recover the step. Cue reports a failure once until the step recovers, changes or you explicitly retry.
+When neither side fits, Cue pins the card to a safe edge and may cover part of the target. If a target still cannot be shown after one second of measurement at any display refresh rate, Cue leaves the screen interactive and calls `onTargetUnavailable({ tour, step, reason, retry })`. Reasons are `missing`, `offscreen`, `unmeasurable` and `unstable`. A late mount or layout change can still recover the step. Cue reports a failure once until the step recovers, changes or you explicitly retry.
 
 The default keeps the tour pending without recording progress. Call `retry()` after a manual scroll finishes, or dismiss to settle a one-off `play()` as `'dismissed'` and allow replay.
 

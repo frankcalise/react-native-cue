@@ -5,6 +5,8 @@ import { placement, revealOffset } from './geometry';
 import type { Bounds } from './overlay';
 import type { ActiveCue } from './types';
 
+const TARGET_TIMEOUT_MS = 1000;
+
 type Node = React.ComponentRef<typeof View>;
 export type Anchor = {
   node: Node;
@@ -42,10 +44,10 @@ export function useTargetFrame(
   // A failed attempt never acknowledges a step. Notify once until recovery,
   // even if unrelated layout events trigger more measurements.
   const reported = useRef<ActiveCue | undefined>(undefined);
-  const attempts = useRef(0);
+  const deadline = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
     reported.current = undefined;
-    attempts.current = 0;
+    deadline.current = undefined;
   }, [cue]);
   useLayoutEffect(() => {
     if (!cue) {
@@ -57,16 +59,16 @@ export function useTargetFrame(
     function retry() {
       if (schedule.current !== start) return;
       reported.current = undefined;
-      attempts.current = 0;
+      deadline.current = undefined;
       refresh();
     }
     function wait(reason: TargetUnavailable['reason']) {
-      if (++attempts.current < 60) {
+      if (deadline.current !== undefined && performance.now() < deadline.current) {
         request = requestAnimationFrame(measure);
         return;
       }
       setFrame(undefined);
-      attempts.current = 0;
+      deadline.current = undefined;
       if (reported.current === current) return;
       reported.current = current;
       latest.current?.({
@@ -78,9 +80,10 @@ export function useTargetFrame(
     }
     let previous: Bounds | undefined;
     let scrolled = false;
-    // Coalesce layout events. A moving target should not restart the
-    // 60-frame budget every time onLayout fires.
+    // Share one elapsed-time budget across layout events and late mounts.
+    // A successful measurement or an explicit retry gets a fresh budget.
     function start() {
+      deadline.current ??= performance.now() + TARGET_TIMEOUT_MS;
       if (request !== undefined) return;
       scrolled = false;
       previous = undefined;
@@ -148,7 +151,7 @@ export function useTargetFrame(
         setFrame(undefined);
         return wait('offscreen');
       }
-      attempts.current = 0;
+      deadline.current = undefined;
       reported.current = undefined;
       setFrame({ ...bounds, anchor, position });
     }

@@ -1,12 +1,20 @@
 import { createRef } from 'react';
-import { act, render } from '@testing-library/react-native';
-import { BackHandler, Dimensions, Text, View, type ScrollViewInstance } from 'react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
+import {
+  AccessibilityInfo,
+  BackHandler,
+  Dimensions,
+  Text,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
 import {
   CueProvider,
   CueScrollView,
   Spotlight,
   createDirector,
   useCueReveal,
+  type SpotlightTransitionProps,
   type TargetUnavailable,
   type Tour,
 } from '../src';
@@ -22,17 +30,21 @@ const target = { x: 20, y: 200, width: 260, height: 56 };
 let measure: () => typeof target;
 const frames = new Map<number, FrameRequestCallback>();
 let id = 0;
-async function advance(count: number) {
+let now = 0;
+async function advance(count: number, frameMs = 16) {
   await act(async () => {
     for (let n = 0; n < count; n++) {
       const batch = [...frames.values()];
       frames.clear();
-      batch.forEach((fn) => fn(n * 16));
+      now += frameMs;
+      batch.forEach((fn) => fn(now));
     }
   });
 }
 
 beforeEach(() => {
+  now = 0;
+  jest.spyOn(performance, 'now').mockImplementation(() => now);
   jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((fn) => {
     frames.set(++id, fn);
     return id;
@@ -60,26 +72,29 @@ function Row() {
   );
 }
 
-it('lets the app dismiss a pending play when the target never mounts', async () => {
-  const director = createDirector();
-  const fail = jest.fn((_event: TargetUnavailable) => director.dismiss());
-  await render(
-    <CueProvider director={director} tours={[]} onTargetUnavailable={fail}>
-      <View />
-    </CueProvider>,
-  );
-  let play!: ReturnType<typeof director.play>;
-  await act(async () => {
-    play = director.play(tour);
-  });
-  await advance(59);
-  expect(fail).not.toHaveBeenCalled();
-  await advance(1);
-  expect(fail).toHaveBeenCalledWith(
-    expect.objectContaining({ tour, step: tour.steps[0], reason: 'missing' }),
-  );
-  await expect(play).resolves.toBe('dismissed');
-});
+it.each([30, 60, 120])(
+  'waits one second for a missing target at %i Hz, then lets the app dismiss play',
+  async (hz) => {
+    const director = createDirector();
+    const fail = jest.fn((_event: TargetUnavailable) => director.dismiss());
+    await render(
+      <CueProvider director={director} tours={[]} onTargetUnavailable={fail}>
+        <View />
+      </CueProvider>,
+    );
+    let play!: ReturnType<typeof director.play>;
+    await act(async () => {
+      play = director.play(tour);
+    });
+    await advance(hz - 1, 1000 / hz);
+    expect(fail).not.toHaveBeenCalled();
+    await advance(1, 1001 - now);
+    expect(fail).toHaveBeenCalledWith(
+      expect.objectContaining({ tour, step: tour.steps[0], reason: 'missing' }),
+    );
+    await expect(play).resolves.toBe('dismissed');
+  },
+);
 
 it.each(['offscreen', 'unmeasurable', 'unstable'] as const)(
   'reports %s once and allows explicit remeasurement',
@@ -184,4 +199,107 @@ it('forwards and clears the actual scroll view ref', async () => {
   expect(ref.current?.scrollTo).toEqual(expect.any(Function));
   await ui.unmount();
   expect(ref.current).toBeNull();
+});
+
+it('refreshes a settled target after a delayed scroll without replaying reveal or polling', async () => {
+  const director = createDirector();
+  const reveal = jest.fn();
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  const mask = jest.fn((_props: SpotlightTransitionProps) => null);
+  const read = jest.fn(() => target);
+  measure = read;
+  let refresh!: () => void;
+  function List() {
+    refresh = useCueReveal({ row: reveal });
+    return <Row />;
+  }
+  const ui = await render(
+    <CueProvider director={director} tours={tours} spotlightTransition={mask}>
+      <List />
+    </CueProvider>,
+  );
+  await advance(2);
+  expect(ui.getByText('A tip')).toBeTruthy();
+  expect(mask.mock.calls.at(-1)?.[0].hole.y).toBe(194);
+  const count = read.mock.calls.length;
+  await advance(120);
+  expect(read).toHaveBeenCalledTimes(count);
+  read.mockReturnValue({ ...target, y: 420 });
+  refresh();
+  refresh();
+  await advance(2);
+  expect(read).toHaveBeenCalledTimes(count + 2);
+  expect(mask.mock.calls.at(-1)?.[0].hole.y).toBe(414);
+  expect(ui.getByText('A tip')).toBeTruthy();
+  expect(reveal).toHaveBeenCalledTimes(1);
+  await ui.unmount();
+  refresh();
+  expect(frames.size).toBe(0);
+});
+
+it('rechecks after scroll and content size events and preserves application callbacks', async () => {
+  const director = createDirector();
+  const scroll = jest.fn();
+  const resize = jest.fn();
+  const ui = await render(
+    <CueProvider director={director} tours={tours}>
+      <CueScrollView testID="list" onScroll={scroll} onContentSizeChange={resize}>
+        <Row />
+      </CueScrollView>
+    </CueProvider>,
+  );
+  const list = ui.getByTestId('list');
+  await advance(2);
+  expect(ui.getByText('A tip')).toBeTruthy();
+  measure = () => ({ ...target, y: 900 });
+  const event = { nativeEvent: { contentOffset: { x: 0, y: 50 } } };
+  await fireEvent.scroll(list, event);
+  await advance(2);
+  expect(scroll.mock.calls[0][0]).toMatchObject(event);
+  expect(ui.queryByText('A tip')).toBeNull();
+  measure = () => ({ ...target, y: 420 });
+  await fireEvent(list, 'contentSizeChange', 390, 1200);
+  await advance(2);
+  expect(resize).toHaveBeenCalledWith(390, 1200);
+  expect(ui.getByText('A tip')).toBeTruthy();
+});
+
+it('allows a virtual target to mount after 60 frames on a 120 Hz device', async () => {
+  const director = createDirector();
+  const fail = jest.fn();
+  const app = (mounted: boolean) => (
+    <CueProvider director={director} tours={tours} onTargetUnavailable={fail}>
+      {mounted && <Row />}
+    </CueProvider>
+  );
+  const ui = await render(app(false));
+  await advance(90, 1000 / 120);
+  await ui.rerender(app(true));
+  await advance(2, 1000 / 120);
+  expect(fail).not.toHaveBeenCalled();
+  expect(ui.getByText('A tip')).toBeTruthy();
+});
+
+it('gives retry a full second even when a layout refresh is already pending', async () => {
+  const director = createDirector();
+  const fail = jest.fn((_event: TargetUnavailable) => {});
+  let refresh!: () => void;
+  function List() {
+    refresh = useCueReveal({});
+    return null;
+  }
+  await render(
+    <CueProvider director={director} tours={tours} onTargetUnavailable={fail}>
+      <List />
+    </CueProvider>,
+  );
+  await advance(10, 100);
+  expect(fail).toHaveBeenCalledTimes(1);
+  refresh();
+  await advance(5, 100);
+  fail.mock.calls[0][0].retry();
+  await advance(9, 100);
+  expect(fail).toHaveBeenCalledTimes(1);
+  await advance(1, 100);
+  expect(fail).toHaveBeenCalledTimes(2);
 });

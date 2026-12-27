@@ -173,7 +173,8 @@ export function Spotlight({
   );
 }
 
-/** Scroll a virtualized or custom list before the provider measures its target. */
+/** Reveal a target before measurement. Call the returned refresh function
+ * after later scroll or layout changes to remeasure without revealing again. */
 export function useCueReveal(reveal: Readonly<Record<string, () => void>>, screen?: string) {
   const context = useContext(TargetContext);
   if (!context) throw new Error('useCueReveal must be inside CueProvider.');
@@ -190,11 +191,14 @@ export function useCueReveal(reveal: Readonly<Record<string, () => void>>, scree
     latest.current[id]();
     refresh();
   }, [cue, screen, width, height, fontScale, refresh]);
+  return refresh;
 }
 
 export function CueScrollView({
   ref,
   onLayout,
+  onScroll,
+  onContentSizeChange,
   onMomentumScrollEnd,
   onScrollEndDrag,
   ...props
@@ -211,6 +215,18 @@ export function CueScrollView({
         removeClippedSubviews={false}
         onLayout={(event) => {
           onLayout?.(event);
+          context?.refresh();
+        }}
+        onScroll={
+          context?.cue
+            ? (event) => {
+                onScroll?.(event);
+                context.refresh();
+              }
+            : onScroll
+        }
+        onContentSizeChange={(width, height) => {
+          onContentSizeChange?.(width, height);
           context?.refresh();
         }}
         onScrollEndDrag={(event) => {
