@@ -1,7 +1,6 @@
 import type { CardEntrance, CardMotion, CardTransition, Transition } from './motion';
-import { useContext, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Svg from 'react-native-svg';
 import { StaticSpotlight, type SpotlightTransition } from './spotlight';
 import { placement, type Rect as Frame } from './geometry';
@@ -10,14 +9,6 @@ import { CueCard } from './card';
 
 export type Bounds = { host: Frame; target: Frame; radius: number; padding: number };
 export type RenderCard = (props: CardProps) => React.ReactNode;
-
-export function usePlacement(bounds?: Bounds) {
-  const insets = useContext(SafeAreaInsetsContext);
-  return (
-    bounds &&
-    placement(bounds.host, bounds.target, insets ?? { top: 0, bottom: 0 }, bounds.padding)
-  );
-}
 
 type Node = React.ComponentRef<typeof View>;
 

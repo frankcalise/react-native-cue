@@ -42,3 +42,11 @@ describe('automatic vertical scrolling', () => {
     expect(revealOffset(viewport, atEnd, { ...target, y: -800 })).toBe(0);
   });
 });
+
+it('pins the card inside the safe area when a tall target leaves no room on either side', () => {
+  const result = placement(host, { ...target, y: 110, height: 675 }, insets);
+  expect(result?.card).toEqual({ bottom: 46, maxHeight: 341.5 });
+  const lower = placement(host, { ...target, y: 145, height: 675 }, insets);
+  expect(lower?.card).toEqual({ top: 71, maxHeight: 341.5 });
+  expect(placement({ ...host, height: 100 }, { ...target, y: 60 }, insets)).toBeUndefined();
+});

@@ -5,6 +5,7 @@ export function placement(
   target: Rect,
   insets: { top: number; bottom: number },
   padding = 6,
+  minimumHeight = 64,
 ) {
   if (![host, target].every((r) => [r.x, r.y, r.width, r.height].every(Number.isFinite)))
     return;
@@ -27,9 +28,22 @@ export function placement(
   const bottom = Math.min(height - 2, y + target.height + padding);
   const above = top - insets.top - 28;
   const below = height - insets.bottom - bottom - 28;
-  if (right <= left || bottom <= top || Math.max(above, below) < 64) return;
+  if (right <= left || bottom <= top) return;
+  // If neither side fits, pin to the farther safe edge. Leave as much of
+  // the target visible as possible, including a tappable area on large rows.
+  const available = height - insets.top - insets.bottom - 24;
+  if (available < 64) return;
+  const hole = { x: left, y: top, width: right - left, height: bottom - top };
+  if (Math.max(above, below) < minimumHeight) {
+    const maxHeight = Math.min(available, Math.max(minimumHeight, available / 2));
+    const card =
+      below >= above
+        ? { bottom: insets.bottom + 12, maxHeight }
+        : { top: insets.top + 12, maxHeight };
+    return { hole, card };
+  }
   return {
-    hole: { x: left, y: top, width: right - left, height: bottom - top },
+    hole,
     card:
       below >= above
         ? { top: bottom + 16, maxHeight: below }
