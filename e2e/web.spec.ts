@@ -395,3 +395,21 @@ for (const kind of ['default', 'custom']) {
     await expect(dialog).toHaveCount(0);
   });
 }
+
+test('keeps copy readable when a follow-up action wraps', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 720 });
+  await button(page, 'Screen handoff').click();
+  await button(page, 'Open Tracker').click();
+  await button(page, 'Next').click();
+  const follow = button(page, 'Next tour · Personal best');
+  await follow.evaluate((node) => {
+    node.style.minHeight = '360px';
+  });
+  const title = page.getByRole('heading', { name: 'Choose a daily goal' });
+  await expect(title).toBeInViewport({ ratio: 1 });
+  await expect(button(page, 'Done')).toBeInViewport({ ratio: 1 });
+  await expect(follow).toBeInViewport({ ratio: 1 });
+  await follow.click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Your best day');
+});

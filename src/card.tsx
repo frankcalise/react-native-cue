@@ -1,7 +1,16 @@
 import type { CardMotion } from './motion';
-import { useLayoutEffect, useRef } from 'react';
+import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { useCueFocus } from './focus';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+} from 'react-native';
 import type { ActiveCue, CueActions } from './types';
 
 export interface CueTheme {
@@ -59,6 +68,31 @@ export interface CardProps
   theme: CueTheme;
 }
 
+type FixedSections = {
+  header: (event: LayoutChangeEvent) => void;
+  actions: (event: LayoutChangeEvent) => void;
+};
+
+// The height of a translated or scaled action label is only known after
+// layout. Reserve room for the fixed sections and two lines of body text.
+export function useCardSpace(custom: boolean) {
+  const [header, setHeader] = useState(0);
+  const [actions, setActions] = useState(0);
+  const { fontScale } = useWindowDimensions();
+  const insets = useContext(SafeAreaInsetsContext);
+  const fixed: FixedSections = {
+    header: (e) => setHeader(e.nativeEvent.layout.height),
+    actions: (e) => setActions(e.nativeEvent.layout.height),
+  };
+  const chrome = custom ? 0 : header + styles.body.paddingTop + styles.body.paddingBottom;
+  return {
+    fixed,
+    minimum: chrome + actions + 2 * styles.copy.lineHeight * fontScale,
+    top: (insets?.top ?? 0) + 12,
+    bottom: (insets?.bottom ?? 0) + 12,
+  };
+}
+
 export function CueCard({
   theme,
   title,
@@ -73,9 +107,10 @@ export function CueCard({
   followUpLabel,
   continueTour,
   step,
+  fixed,
   copyMotion: Copy,
   duration = 260,
-}: CardProps & { copyMotion?: CardMotion['Copy']; duration?: number }) {
+}: CardProps & { fixed?: FixedSections; copyMotion?: CardMotion['Copy']; duration?: number }) {
   const heading = useCueFocus(step);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   useLayoutEffect(() => {
@@ -96,7 +131,7 @@ export function CueCard({
   );
   return (
     <View style={styles.body}>
-      <View style={styles.row}>
+      <View style={styles.row} onLayout={fixed?.header}>
         <Text style={[styles.progress, { color: theme.muted }]}>{progress}</Text>
         {(upcoming || !showNext) && (
           <Pressable
@@ -118,30 +153,32 @@ export function CueCard({
           copy
         )}
       </ScrollView>
-      {showNext && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={nextLabel}
-          onPress={next}
-          style={({ pressed }) => [
-            styles.primary,
-            { backgroundColor: theme.accent },
-            pressed && styles.pressed,
-          ]}
-        >
-          <Text style={[styles.buttonText, { color: theme.onAccent }]}>{nextLabel}</Text>
-        </Pressable>
-      )}
-      {showNext && followUpLabel && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={followUpLabel}
-          style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
-          onPress={continueTour}
-        >
-          <Text style={[styles.secondaryText, { color: theme.text }]}>{followUpLabel}</Text>
-        </Pressable>
-      )}
+      <View onLayout={fixed?.actions}>
+        {showNext && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={nextLabel}
+            onPress={next}
+            style={({ pressed }) => [
+              styles.primary,
+              { backgroundColor: theme.accent },
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={[styles.buttonText, { color: theme.onAccent }]}>{nextLabel}</Text>
+          </Pressable>
+        )}
+        {showNext && followUpLabel && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={followUpLabel}
+            style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
+            onPress={continueTour}
+          >
+            <Text style={[styles.secondaryText, { color: theme.text }]}>{followUpLabel}</Text>
+          </Pressable>
+        )}
+      </View>
     </View>
   );
 }

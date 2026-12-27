@@ -6,7 +6,7 @@ import Svg from 'react-native-svg';
 import { StaticSpotlight, type SpotlightTransition } from './spotlight';
 import { placement, type Rect as Frame } from './geometry';
 import type { CardProps } from './card';
-import { CueCard } from './card';
+import { CueCard, useCardSpace } from './card';
 
 export type Bounds = { host: Frame; target: Frame; radius: number; padding: number };
 export type RenderCard = (props: CardProps) => React.ReactNode;
@@ -149,6 +149,7 @@ function TourCard({
   cardEntrance,
   renderCard,
   renderActions,
+  fixed,
   maxHeight,
   motion,
   duration,
@@ -158,6 +159,7 @@ function TourCard({
   cardEntrance: CardEntrance;
   renderCard?: RenderCard;
   renderActions?: RenderCard;
+  fixed: ReturnType<typeof useCardSpace>['fixed'];
   maxHeight: number;
   motion?: CardMotion;
   duration: number;
@@ -192,11 +194,12 @@ function TourCard({
           <ScrollView ref={scroll} bounces={false} keyboardShouldPersistTaps="handled">
             {renderCard(props)}
           </ScrollView>
-          {renderActions?.(props)}
+          <View onLayout={fixed.actions}>{renderActions?.(props)}</View>
         </>
       ) : (
         <CueCard
           {...props}
+          fixed={fixed}
           copyMotion={cardEntrance === 'step' && transition ? undefined : motion?.Copy}
           duration={duration}
         />
@@ -251,7 +254,17 @@ export function Overlay({
       : undefined;
   const Layer = motion?.Overlay ?? View;
   const Layout = motion?.Layout;
-  const cardStyle = [styles.card, position.card, { width: cardWidth, left }];
+  const { fixed, minimum, top, bottom } = useCardSpace(!!renderCard);
+  // If the fixed controls would crowd out the copy, grow away from the
+  // nearest safe edge. The spotlight may be partly covered on small screens.
+  const maxHeight = Math.min(minimum, bounds.host.height - top - bottom);
+  const placementStyle =
+    position.card.maxHeight >= maxHeight
+      ? position.card
+      : position.hole.y + height / 2 > bounds.host.height / 2
+        ? { top, maxHeight }
+        : { bottom, maxHeight };
+  const cardStyle = [styles.card, placementStyle, { width: cardWidth, left }];
   const card = (
     <TourCard
       key={props.tour.id}
@@ -260,7 +273,8 @@ export function Overlay({
       cardEntrance={cardEntrance}
       renderCard={renderCard}
       renderActions={renderActions}
-      maxHeight={position.card.maxHeight}
+      fixed={fixed}
+      maxHeight={placementStyle.maxHeight}
       motion={motion}
       duration={spotlightDuration}
     />
