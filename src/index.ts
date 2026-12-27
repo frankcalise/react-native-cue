@@ -3,9 +3,11 @@ export {
   Spotlight,
   CueScrollView,
   useDirector,
+  useCueReveal,
   useSpotlightTarget,
 } from './provider';
 export type { CueProviderProps, SpotlightProps } from './provider';
+export type { TargetUnavailable } from './measurement';
 export { CueCard, defaultTheme, defaultLabels } from './card';
 export type { CardProps, CueTheme, CueLabels } from './card';
 export { createDirector, director } from './director';

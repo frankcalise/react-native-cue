@@ -7,6 +7,8 @@ import {
 } from './motion';
 import {
   cloneElement,
+  forwardRef,
+  useImperativeHandle,
   createContext,
   isValidElement,
   useId,
@@ -36,20 +38,11 @@ import {
   type CueTheme,
   type CardProps,
 } from './card';
-import { Overlay, usePlacement, type Bounds, type RenderCard } from './overlay';
-import { revealOffset } from './geometry';
+import { Overlay, type RenderCard } from './overlay';
+import { useTargetFrame, type Anchor, type TargetUnavailable } from './measurement';
 import type { ActiveCue, DirectorOptions } from './types';
 
 type Node = React.ComponentRef<typeof View>;
-type Anchor = {
-  node: Node;
-  nativeID: string;
-  interactive: boolean;
-  cue: ActiveCue;
-  scroll: React.RefObject<ScrollViewInstance | null> | null;
-  radius: number;
-  padding: number;
-};
 const DirectorContext = createContext<Director | null>(null);
 const TargetContext = createContext<{
   cue?: ActiveCue;
@@ -181,42 +174,62 @@ export function Spotlight({
   );
 }
 
-export function CueScrollView({
-  onLayout,
-  onMomentumScrollEnd,
-  onScrollEndDrag,
-  ...props
-}: ScrollViewProps) {
-  const scroll = useRef<ScrollViewInstance>(null);
+/** Scroll a virtualized or custom list before the provider measures its target. */
+export function useCueReveal(reveal: Readonly<Record<string, () => void>>, screen?: string) {
   const context = useContext(TargetContext);
-  return (
-    <ScrollContext.Provider value={scroll}>
-      <ScrollView
-        {...props}
-        ref={scroll}
-        scrollEnabled={context?.interacting ? false : props.scrollEnabled}
-        removeClippedSubviews={false}
-        onLayout={(event) => {
-          onLayout?.(event);
-          context?.refresh();
-        }}
-        onScrollEndDrag={(event) => {
-          onScrollEndDrag?.(event);
-          context?.refresh();
-        }}
-        onMomentumScrollEnd={(event) => {
-          onMomentumScrollEnd?.(event);
-          context?.refresh();
-        }}
-      />
-    </ScrollContext.Provider>
-  );
+  if (!context) throw new Error('useCueReveal must be inside CueProvider.');
+  const { cue, refresh } = context;
+  const { width, height, fontScale } = useWindowDimensions();
+  const latest = useRef(reveal);
+  useLayoutEffect(() => {
+    latest.current = reveal;
+  });
+  useLayoutEffect(() => {
+    if (!cue || (screen && screen !== (cue.step.screen ?? 'default'))) return;
+    const id = cue.step.target ?? cue.step.id;
+    if (!Object.prototype.hasOwnProperty.call(latest.current, id)) return;
+    latest.current[id]();
+    refresh();
+  }, [cue, screen, width, height, fontScale, refresh]);
 }
+
+export const CueScrollView = forwardRef<ScrollViewInstance, ScrollViewProps>(
+  function CueScrollView({ onLayout, onMomentumScrollEnd, onScrollEndDrag, ...props }, ref) {
+    const scroll = useRef<ScrollViewInstance>(null);
+    useImperativeHandle(ref, () => scroll.current!, []);
+    const context = useContext(TargetContext);
+    return (
+      <ScrollContext.Provider value={scroll}>
+        <ScrollView
+          {...props}
+          ref={scroll}
+          scrollEnabled={context?.interacting ? false : props.scrollEnabled}
+          removeClippedSubviews={false}
+          onLayout={(event) => {
+            onLayout?.(event);
+            context?.refresh();
+          }}
+          onScrollEndDrag={(event) => {
+            onScrollEndDrag?.(event);
+            context?.refresh();
+          }}
+          onMomentumScrollEnd={(event) => {
+            onMomentumScrollEnd?.(event);
+            context?.refresh();
+          }}
+        />
+      </ScrollContext.Provider>
+    );
+  },
+);
 
 export interface CueProviderProps extends DirectorOptions {
   children: React.ReactNode;
   director?: Director;
   screen?: string;
+  /** Hide the overlay without changing the active step or saved progress. */
+  suspended?: boolean;
+  onTargetUnavailable?: (event: TargetUnavailable) => void;
   theme?: Partial<CueTheme>;
   translate?: (value: string) => string;
   labels?: Partial<CueLabels>;
@@ -238,6 +251,8 @@ export function CueProvider({
   children,
   director = shared,
   screen = 'default',
+  suspended = false,
+  onTargetUnavailable,
   tours,
   storage,
   namespace,
@@ -260,10 +275,6 @@ export function CueProvider({
   const dialogID = useId();
   const content = useRef<Node>(null);
   const [anchor, setAnchor] = useState<Anchor>();
-  const [layout, setLayout] = useState(0);
-  const [frame, setFrame] = useState<Bounds & { anchor: Anchor }>();
-  const refresh = useCallback(() => setLayout((tick) => tick + 1), []);
-  const { width, height, fontScale } = useWindowDimensions();
   const handlers = useRef({ onNavigate, onError, screen });
   useLayoutEffect(() => {
     handlers.current = { onNavigate, onError, screen };
@@ -290,58 +301,13 @@ export function CueProvider({
   );
   useLayoutEffect(() => director.setScreen(screen), [director, screen]);
   const state = useSyncExternalStore(director.subscribe, director.getState, director.getState);
-  const cue = state.screen === screen ? state.active : undefined;
-
-  useLayoutEffect(() => {
-    if (!anchor || !cue || anchor.cue !== cue) {
-      // A handoff can briefly unregister one target before the next mounts.
-      // Let layout effects register it, but never block on a missing target.
-      const clear = requestAnimationFrame(() => setFrame(undefined));
-      return () => cancelAnimationFrame(clear);
-    }
-    const { node, scroll, padding, radius } = anchor;
-    let request: number;
-    let previous: Bounds | undefined;
-    let attempts = 0;
-    // Measure in one coordinate system on all three platforms. Wait for a
-    // stable frame after the native scroll or a stack transition.
-    function measure() {
-      if (!host.current || !anchor) return;
-      const root = host.current.getBoundingClientRect();
-      const target = node.getBoundingClientRect();
-      const inner = scroll?.current?.getInnerViewRef();
-      const viewport = inner?.parentElement;
-      const offset =
-        viewport && inner?.contains(node)
-          ? revealOffset(
-              viewport.getBoundingClientRect(),
-              inner.getBoundingClientRect(),
-              target,
-            )
-          : undefined;
-      const stable =
-        previous &&
-        Math.abs(previous.target.y - target.y) < 0.5 &&
-        Math.abs(previous.target.x - target.x) < 0.5;
-      const bounds = { host: root, target, padding, radius };
-      if (offset !== undefined || !stable) {
-        if (offset !== undefined && attempts === 0)
-          scroll?.current?.scrollTo({ y: offset, animated: false });
-        previous = bounds;
-        if (++attempts < 60) request = requestAnimationFrame(measure);
-        else setFrame(undefined);
-        return;
-      }
-      setFrame({ ...bounds, anchor });
-    }
-    request = requestAnimationFrame(measure);
-    return () => cancelAnimationFrame(request);
-  }, [anchor, cue, layout, width, height, fontScale]);
+  const cue = !suspended && state.screen === screen ? state.active : undefined;
+  const { frame, refresh } = useTargetFrame(host, anchor, cue, onTargetUnavailable);
   // Present geometry and card content together. Keep the last measured step
   // (including its input shield) until the next frame is ready to replace it.
-  const bounds = frame;
+  const bounds = cue ? frame : undefined;
   const presented = bounds?.anchor.cue;
-  const position = usePlacement(bounds);
+  const position = bounds?.position;
   const visible = !!position;
   const mode = presented?.step.advanceOn ?? 'button';
   const showNext = mode === 'button' || mode === 'either';
