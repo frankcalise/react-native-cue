@@ -39,8 +39,9 @@ export function useTargetFrame(
   useLayoutEffect(() => {
     latest.current = onUnavailable;
   });
-  const schedule = useRef<(() => void) | undefined>(undefined);
-  const refresh = useCallback(() => schedule.current?.(), []);
+  const schedule = useRef<((mode: 'measure' | 'reveal') => void) | undefined>(undefined);
+  const refresh = useCallback(() => schedule.current?.('reveal'), []);
+  const measureOnly = useCallback(() => schedule.current?.('measure'), []);
   // A failed attempt never acknowledges a step. Notify once until recovery,
   // even if unrelated layout events trigger more measurements.
   const reported = useRef<ActiveCue | undefined>(undefined);
@@ -79,13 +80,15 @@ export function useTargetFrame(
       });
     }
     let previous: Bounds | undefined;
-    let scrolled = false;
+    let revealPending = false;
     // Share one elapsed-time budget across layout events and late mounts.
     // A successful measurement or an explicit retry gets a fresh budget.
-    function start() {
+    function start(mode: 'measure' | 'reveal') {
+      // A scroll event must not move the list. Conversely, drag/momentum end
+      // can request a reveal while a measurement is already in flight.
+      revealPending = mode === 'reveal';
       deadline.current ??= performance.now() + TARGET_TIMEOUT_MS;
       if (request !== undefined) return;
-      scrolled = false;
       previous = undefined;
       request = requestAnimationFrame(measure);
     }
@@ -118,8 +121,8 @@ export function useTargetFrame(
             Math.abs(last.host[key] - root[key]) < 0.5,
         );
       previous = bounds;
-      if (offset !== undefined && !scrolled) {
-        scrolled = true;
+      if (offset !== undefined && revealPending) {
+        revealPending = false;
         scroll?.current?.scrollTo({ y: offset, animated: false });
       }
       if (
@@ -156,11 +159,11 @@ export function useTargetFrame(
       setFrame({ ...bounds, anchor, position });
     }
     schedule.current = start;
-    start();
+    start('reveal');
     return () => {
       schedule.current = undefined;
       if (request !== undefined) cancelAnimationFrame(request);
     };
   }, [host, anchor, cue, width, height, fontScale, top, bottom, refresh]);
-  return { frame, refresh };
+  return { frame, refresh, measureOnly };
 }

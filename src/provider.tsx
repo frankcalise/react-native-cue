@@ -48,6 +48,7 @@ const TargetContext = createContext<{
   interacting: boolean;
   setAnchor: React.Dispatch<React.SetStateAction<Anchor | undefined>>;
   refresh: () => void;
+  measureOnly: () => void;
 } | null>(null);
 const ScrollContext = createContext<React.RefObject<ScrollViewInstance | null> | null>(null);
 
@@ -191,7 +192,7 @@ export function useCueReveal(reveal: Readonly<Record<string, () => void>>, scree
     latest.current[id]();
     refresh();
   }, [cue, screen, width, height, fontScale, refresh]);
-  return refresh;
+  return context.measureOnly;
 }
 
 export function CueScrollView({
@@ -221,7 +222,7 @@ export function CueScrollView({
           context?.cue
             ? (event) => {
                 onScroll?.(event);
-                context.refresh();
+                context.measureOnly();
               }
             : onScroll
         }
@@ -321,7 +322,12 @@ export function CueProvider({
   useLayoutEffect(() => director.setScreen(screen), [director, screen]);
   const state = useSyncExternalStore(director.subscribe, director.getState, director.getState);
   const cue = !suspended && state.screen === screen ? state.active : undefined;
-  const { frame, refresh } = useTargetFrame(host, anchor, cue, onTargetUnavailable);
+  const { frame, refresh, measureOnly } = useTargetFrame(
+    host,
+    anchor,
+    cue,
+    onTargetUnavailable,
+  );
   // Present geometry and card content together. Keep the last measured step
   // (including its input shield) until the next frame is ready to replace it.
   const bounds = cue ? frame : undefined;
@@ -341,8 +347,8 @@ export function CueProvider({
       : undefined;
   const interacting = !!allowed;
   const context = useMemo(
-    () => ({ cue, setAnchor, refresh, interacting }),
-    [cue, refresh, interacting],
+    () => ({ cue, setAnchor, refresh, measureOnly, interacting }),
+    [cue, refresh, measureOnly, interacting],
   );
   const shielded = visible && !allowed;
   // The previous button's handlers must not advance a new step on a double tap.

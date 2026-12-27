@@ -303,3 +303,68 @@ it('gives retry a full second even when a layout refresh is already pending', as
   await advance(1, 100);
   expect(fail).toHaveBeenCalledTimes(2);
 });
+
+it.each([
+  ['target', 'scrollEndDrag'],
+  ['either', 'momentumScrollEnd'],
+] as const)(
+  'measures %s steps without fighting a drag and reveals again on %s',
+  async (advanceOn, end) => {
+    const director = createDirector();
+    const ref = createRef<ScrollViewInstance>();
+    const flow = [{ ...tour, steps: [{ ...tour.steps[0], advanceOn }] }];
+    let offset = 0;
+    const scrollTo = jest.fn(({ y }: { y: number }) => {
+      offset = y;
+    });
+    const onScroll = jest.fn();
+    const onEnd = jest.fn();
+    measure = () => ({ ...target, y: target.y - offset });
+    const ui = await render(
+      <CueProvider director={director} tours={flow}>
+        <CueScrollView
+          ref={ref}
+          testID="list"
+          onScroll={onScroll}
+          onScrollEndDrag={onEnd}
+          onMomentumScrollEnd={onEnd}
+        >
+          <Spotlight testID="row" id="row" interactive>
+            <Text>Control</Text>
+          </Spotlight>
+        </CueScrollView>
+      </CueProvider>,
+    );
+    Object.assign(ref.current!, {
+      getInnerViewRef: () => ({
+        contains: () => true,
+        parentElement: { getBoundingClientRect: () => host },
+        getBoundingClientRect: () => ({ ...host, height: 1600, y: -offset }),
+      }),
+      scrollTo,
+    });
+    await advance(2);
+    expect(ui.getByText('A tip')).toBeTruthy();
+    const list = ui.getByTestId('list');
+    const event = () => ({ nativeEvent: { contentOffset: { x: 0, y: offset } } });
+    // Native scroll events can still arrive after scrollEnabled becomes false.
+    for (let i = 1; i <= 12; i++) {
+      offset = i * 25;
+      await fireEvent.scroll(list, event());
+      await advance(1);
+    }
+    expect(onScroll).toHaveBeenCalledTimes(12);
+    expect(scrollTo).not.toHaveBeenCalled();
+    await advance(2);
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(ui.queryByText('A tip')).toBeNull();
+    // The previous measurement is still waiting for the offscreen target.
+    await fireEvent(list, end, event());
+    await advance(3);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith({ y: 184, animated: false });
+    expect(ui.getByText('A tip')).toBeTruthy();
+    expect(director.getState().active?.step.id).toBe('first');
+  },
+);

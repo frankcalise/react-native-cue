@@ -117,7 +117,7 @@ const journey: Tour[] = [
 
 ### Scrolling and unavailable targets
 
-`CueScrollView` reveals mounted vertical targets automatically. It remeasures on scroll and content size changes and forwards the original events to your handlers. Its ref exposes the underlying React Native scroll view, including `scrollTo`. For a virtualized list or a custom wrapper, register a reveal function in a component **inside the provider and outside the row**. Cue calls it before measurement on step entry, resume, resize and font-scale changes. The optional second argument scopes the reveal callback to a screen.
+`CueScrollView` reveals mounted vertical targets automatically. Scroll events update the measurement without moving the list. Cue can bring the target back into view on drag end, momentum end or a content size change. Your original scroll handlers still receive their events. Its ref exposes the underlying React Native scroll view, including `scrollTo`. For a virtualized list or a custom wrapper, register a reveal function in a component **inside the provider and outside the row**. Cue calls it before measurement on step entry, resume, resize and font-scale changes. The optional second argument scopes the reveal callback to a screen.
 
 `useCueReveal` returns a stable `refresh` function. Call it after a delayed scroll, a foldable layout change or another movement that doesn't trigger the target's own `onLayout`. It only remeasures the current step, so it won't run your reveal callback again. Repeated calls share a pending measurement. Use `useCueReveal({})` if you only need to refresh.
 
