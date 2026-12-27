@@ -40,7 +40,8 @@ export function Stat({ icon, title, value }: { icon: Icon; title: string; value:
   );
 }
 
-const journey: Tour[] = [
+type JourneyScreen = 'Today' | 'Tracker';
+const journey: Tour<JourneyScreen>[] = [
   {
     id: 'first-run',
     title: 'Meet Tracker',
@@ -112,7 +113,7 @@ function JourneyContent({
   navigate,
 }: {
   tracker: boolean;
-  navigate: (name: string) => void;
+  navigate: (name: JourneyScreen) => void;
 }) {
   const { replay, reset } = useDirector();
   const [goal, setGoal] = useState('8,000');
@@ -288,7 +289,7 @@ const catalog: Record<string, Record<string, string>> = {
 const localized = parseTours(payload, { alarm: 'default', repeat: 'default' }) ?? [];
 
 export function Journey({ frame }: { frame: Frame }) {
-  const [screen, setScreen] = useState('Today');
+  const [screen, setScreen] = useState<JourneyScreen>('Today');
   return (
     <CueProvider
       screen={screen}

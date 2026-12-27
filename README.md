@@ -82,7 +82,8 @@ A step's `id` records progress. Its optional `target` selects a Spotlight and de
 Set `screen` from the focused route and use `onNavigate` to request a screen change. The host app owns navigation. Cue waits for the destination screen and its target before rendering the next tip. If multiple mounted tabs use the same target ID, give each Spotlight its own `screen` prop.
 
 ```tsx
-const journey: Tour[] = [
+type Tabs = { Today: undefined; Tracker: undefined };
+const journey: Tour<keyof Tabs>[] = [
   {
     id: 'welcome',
     title: 'First steps',
@@ -108,6 +109,39 @@ const journey: Tour[] = [
   <AppNavigator />
 </CueProvider>;
 ```
+
+### React Navigation 7 tabs
+
+Wrap the tab navigator’s content in its `layout` prop so the provider reads the tab state directly on every navigation change. Reading the nested route from a parent screen can leave Cue waiting for a tab that is already visible. The layout also covers the tab bar, so a custom tab button can render a `Spotlight`.
+
+```tsx
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+
+const Tab = createBottomTabNavigator<Tabs>();
+
+function ActivityTabs() {
+  return (
+    <Tab.Navigator
+      layout={({ children, state, navigation }) => (
+        <CueProvider<keyof Tabs>
+          tours={journey}
+          screen={state.routes[state.index].name}
+          onNavigate={(name) => navigation.navigate(name)}
+        >
+          {children}
+        </CueProvider>
+      )}
+    >
+      <Tab.Screen name="Today" component={Today} />
+      <Tab.Screen name="Tracker" component={Tracker} />
+    </Tab.Navigator>
+  );
+}
+```
+
+Keep `journey` at module scope or memoize it. A new tours array reconnects the provider. `Tour<keyof Tabs>` checks each step’s screen name. `CueProvider<keyof Tabs>` checks the focused route and types the destination passed to `onNavigate`. The generic is optional and defaults to `string`. For one-off tours, type the argument to `play()` with the same screen union or validate incoming guides against your app’s target registry.
+
+### Ordering and progress
 
 - On arrival, the first tour in array order with an unseen step on the focused screen wins. Subsequent steps follow the tour's order. When multiple tours qualify, the final card offers a separate follow-up with its own counter.
 - Next, Open and Done acknowledge the current step. Skip tour, Escape and Android Back mark all currently defined steps of the active tour as seen. A new step added later remains eligible. Done leaves any other tour for a future visit.
