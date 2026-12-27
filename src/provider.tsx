@@ -206,8 +206,8 @@ export function CueScrollView({
   ...props
 }: ScrollViewProps & React.RefAttributes<ScrollViewInstance>) {
   const scroll = useRef<ScrollViewInstance>(null);
-  const dragging = useRef(false);
-  const container = useMemo(() => ({ ref: scroll, dragging }), []);
+  const lastDragAt = useRef<number | undefined>(undefined);
+  const container = useMemo(() => ({ ref: scroll, lastDragAt }), []);
   useImperativeHandle(ref, () => scroll.current!, []);
   const context = useContext(TargetContext);
   return (
@@ -224,6 +224,7 @@ export function CueScrollView({
         onScroll={
           context?.cue
             ? (event) => {
+                if (lastDragAt.current !== undefined) lastDragAt.current = performance.now();
                 onScroll?.(event);
                 context.measureOnly();
               }
@@ -234,11 +235,11 @@ export function CueScrollView({
           context?.refresh();
         }}
         onScrollBeginDrag={(event) => {
-          dragging.current = true;
+          lastDragAt.current = performance.now();
           onScrollBeginDrag?.(event);
         }}
         onScrollEndDrag={(event) => {
-          dragging.current = false;
+          lastDragAt.current = undefined;
           onScrollEndDrag?.(event);
           context?.refresh();
         }}

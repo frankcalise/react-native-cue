@@ -1,11 +1,17 @@
 import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
-import { useWindowDimensions, type View, type ScrollViewInstance } from 'react-native';
+import {
+  Platform,
+  useWindowDimensions,
+  type View,
+  type ScrollViewInstance,
+} from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { placement, revealOffset } from './geometry';
 import type { Bounds } from './overlay';
 import type { ActiveCue } from './types';
 
 const TARGET_TIMEOUT_MS = 1000;
+const ANDROID_DRAG_IDLE_MS = 3000;
 
 type Node = React.ComponentRef<typeof View>;
 export type Anchor = {
@@ -15,7 +21,7 @@ export type Anchor = {
   cue: ActiveCue;
   scroll: {
     ref: React.RefObject<ScrollViewInstance | null>;
-    dragging: React.RefObject<boolean>;
+    lastDragAt: React.RefObject<number | undefined>;
   } | null;
   radius: number;
   padding: number;
@@ -66,15 +72,33 @@ export function useTargetFrame(
       deadline.current = undefined;
       refresh();
     }
+    const lastDragAt = anchor?.scroll?.lastDragAt;
+    let dragTimer: ReturnType<typeof setTimeout> | undefined;
+    // Android can send ACTION_CANCEL without onScrollEndDrag. Only watch a
+    // blocked step, and check this list's activity without polling every frame.
+    function recoverDrag() {
+      dragTimer = undefined;
+      if (lastDragAt?.current === undefined) return;
+      const remaining = ANDROID_DRAG_IDLE_MS - (performance.now() - lastDragAt.current);
+      if (remaining > 0) {
+        dragTimer = setTimeout(recoverDrag, remaining);
+        return;
+      }
+      lastDragAt.current = undefined;
+      start('reveal');
+    }
     function wait(reason: TargetUnavailable['reason']) {
       // A target can stay offscreen or unstable for the entire gesture.
       // Scroll and drag-end events will request the next measurement.
       if (
         (reason === 'offscreen' || reason === 'unstable') &&
-        anchor?.scroll?.dragging.current
+        lastDragAt?.current !== undefined
       ) {
         setFrame(undefined);
         deadline.current = undefined;
+        if (Platform.OS === 'android' && dragTimer === undefined) {
+          dragTimer = setTimeout(recoverDrag, ANDROID_DRAG_IDLE_MS);
+        }
         return;
       }
       if (deadline.current !== undefined && performance.now() < deadline.current) {
@@ -97,6 +121,10 @@ export function useTargetFrame(
     // Share one elapsed-time budget across layout events and late mounts.
     // A successful measurement or an explicit retry gets a fresh budget.
     function start(mode: 'measure' | 'reveal') {
+      if (dragTimer !== undefined && lastDragAt?.current === undefined) {
+        clearTimeout(dragTimer);
+        dragTimer = undefined;
+      }
       deadline.current ??= performance.now() + TARGET_TIMEOUT_MS;
       // A scroll event can share a queued reveal, but cannot cancel or start one.
       if (request !== undefined) {
@@ -138,7 +166,7 @@ export function useTargetFrame(
         );
       previous = bounds;
       // The gesture can start before the step or between scheduling and this frame.
-      if (offset !== undefined && revealPending && !scroll?.dragging.current) {
+      if (offset !== undefined && revealPending && lastDragAt?.current === undefined) {
         revealPending = false;
         list?.scrollTo({ y: offset, animated: false });
       }
@@ -179,6 +207,7 @@ export function useTargetFrame(
     start('reveal');
     return () => {
       schedule.current = undefined;
+      clearTimeout(dragTimer);
       if (request !== undefined) cancelAnimationFrame(request);
     };
   }, [host, anchor, cue, width, height, fontScale, top, bottom, refresh]);

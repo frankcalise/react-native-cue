@@ -4,6 +4,7 @@ import {
   AccessibilityInfo,
   BackHandler,
   Dimensions,
+  Platform,
   Text,
   View,
   type ScrollViewInstance,
@@ -451,3 +452,124 @@ it.each([
     expect(director.getState().active?.step.id).toBe('first');
   },
 );
+
+describe('drag cancellation', () => {
+  beforeEach(() => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    jest.useFakeTimers({
+      doNotFake: [
+        'performance',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'queueMicrotask',
+        'nextTick',
+        'setImmediate',
+        'clearImmediate',
+      ],
+    });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  async function elapse(ms: number) {
+    now += ms;
+    await act(async () => {
+      jest.advanceTimersByTime(ms);
+    });
+    await advance(3);
+  }
+
+  it('recovers a step started after a drag with no end event', async () => {
+    const { ui, list, director, event, scrollTo, fail } = await renderScrollStep(
+      'target',
+      1100,
+      false,
+    );
+    await fireEvent(list, 'scrollBeginDrag', event());
+    await act(async () => {
+      director.replay(tour.id);
+    });
+    await advance(2);
+    await elapse(2000);
+    expect(scrollTo).not.toHaveBeenCalled();
+    await elapse(1100);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(ui.getByText('A tip')).toBeTruthy();
+    expect(fail).not.toHaveBeenCalled();
+  });
+
+  it('reports a target that still cannot be revealed after recovery', async () => {
+    const { list, event, scrollTo, fail } = await renderScrollStep('target', 1100);
+    scrollTo.mockImplementation(() => {});
+    await fireEvent(list, 'scrollBeginDrag', event());
+    await advance(2);
+    await elapse(3100);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(fail).not.toHaveBeenCalled();
+    await elapse(1100);
+    expect(fail).toHaveBeenCalledTimes(1);
+    expect(fail).toHaveBeenCalledWith(expect.objectContaining({ reason: 'offscreen' }));
+  });
+
+  it('keeps waiting for a stationary finger on iOS', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    const { list, event, scrollTo, fail } = await renderScrollStep('target', 1100);
+    await fireEvent(list, 'scrollBeginDrag', event());
+    await advance(2);
+    await elapse(4500);
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(fail).not.toHaveBeenCalled();
+    await fireEvent(list, 'scrollEndDrag', event());
+    await advance(3);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for movement to stop and cancels recovery on a normal release', async () => {
+    const { ui, list, event, scrollBy, scrollTo, fail } = await renderScrollStep(
+      'target',
+      1100,
+    );
+    await fireEvent(list, 'scrollBeginDrag', event());
+    await advance(2);
+    await elapse(2000);
+    await scrollBy(25);
+    await advance(1);
+    await elapse(2000);
+    expect(scrollTo).not.toHaveBeenCalled();
+    await fireEvent(list, 'scrollEndDrag', event());
+    await advance(3);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(ui.getByText('A tip')).toBeTruthy();
+    await scrollBy(-100);
+    await advance(2);
+    await elapse(4000);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(fail).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['dismiss', 'unmount'] as const)(
+    'drops the pending recovery on %s',
+    async (action) => {
+      const { ui, list, director, event, scrollTo, fail } = await renderScrollStep(
+        'target',
+        1100,
+      );
+      await fireEvent(list, 'scrollBeginDrag', event());
+      const before = jest.getTimerCount();
+      await advance(2);
+      expect(jest.getTimerCount()).toBe(before + 1);
+      if (action === 'unmount') {
+        await ui.unmount();
+      } else {
+        await act(async () => {
+          director.dismiss();
+        });
+      }
+      expect(jest.getTimerCount()).toBeLessThanOrEqual(before);
+      await elapse(4000);
+      expect(scrollTo).not.toHaveBeenCalled();
+      expect(fail).not.toHaveBeenCalled();
+    },
+  );
+});
