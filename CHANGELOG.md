@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+### Minor Changes
+
+- a67a67f: Keep card actions visible while long text scrolls. Custom cards can pin actions with `renderActions` and request native heading focus with `useCueFocus`. The default card now moves screen reader focus on each step. Set `returnFocusRef` to return to a control when the tour ends. Use `CueRegion` to hide unrelated controls from native screen readers during interactive steps.
+- ee407bb: Type step destinations, focused routes and navigation callbacks with an optional screen-name union on `Step`, `Tour` and `CueProvider`. The README shows a React Navigation 7 tabs handoff using the navigator layout.
+- c566973: Use `useCueReveal` for virtualized rows and its returned refresh function for delayed layout changes. `CueScrollView` forwards refs and remeasures on scroll and content size changes. Cue now pins tips beside oversized targets when possible and reports unavailable targets after one second through `onTargetUnavailable`. Set `suspended` to temporarily release the overlay and Android Back without losing progress.
+
 ## 0.2.0
 
 ### Minor Changes
