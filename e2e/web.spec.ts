@@ -349,3 +349,67 @@ test('Next fades out the old title and body before revealing the new ones', asyn
   expect(samples[0]).toEqual(['Start on your cue']);
   expect(samples.filter((titles) => titles.length > 1)).toEqual([]);
 });
+
+for (const kind of ['default', 'custom']) {
+  test(`keeps ${kind} actions pinned while long copy scrolls`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 390, height: 720 });
+    if (kind === 'custom') {
+      await button(page, 'Style studio').click();
+      await button(page, 'Custom').click();
+      await button(page, 'Play tour').click();
+    } else {
+      await button(page, 'Play intro').click();
+    }
+    const dialog = page.getByRole('dialog');
+    const body = dialog.getByText(
+      kind === 'custom' ? /You earned a new badge/ : /This button calls/,
+    );
+    // Simulate a long translation without changing the example's copy.
+    await body.evaluate((node) => {
+      node.style.minHeight = '1200px';
+    });
+    const next = button(page, 'Next');
+    const skip = button(page, 'Skip tour');
+    await expect(next).toBeInViewport({ ratio: 1 });
+    await expect(skip).toBeInViewport({ ratio: 1 });
+    const before = [await next.boundingBox(), await skip.boundingBox()];
+    const travel = await body.evaluate((node) => {
+      const top = node.getBoundingClientRect().top;
+      for (let el = node.parentElement; el; el = el.parentElement) {
+        if (
+          /scroll|auto/.test(getComputedStyle(el).overflowY) &&
+          el.scrollHeight > el.clientHeight
+        ) {
+          el.scrollTop = el.scrollHeight;
+          break;
+        }
+      }
+      return top - node.getBoundingClientRect().top;
+    });
+    expect(travel).toBeGreaterThan(300);
+    expect([await next.boundingBox(), await skip.boundingBox()]).toEqual(before);
+    await next.click();
+    await expect(button(page, 'Done')).toBeInViewport({ ratio: 1 });
+    await button(page, 'Done').click();
+    await expect(dialog).toHaveCount(0);
+  });
+}
+
+test('keeps copy readable when a follow-up action wraps', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 720 });
+  await button(page, 'Screen handoff').click();
+  await button(page, 'Open Tracker').click();
+  await button(page, 'Next').click();
+  const follow = button(page, 'Next tour · Personal best');
+  await follow.evaluate((node) => {
+    node.style.minHeight = '360px';
+  });
+  const title = page.getByRole('heading', { name: 'Choose a daily goal' });
+  await expect(title).toBeInViewport({ ratio: 1 });
+  await expect(button(page, 'Done')).toBeInViewport({ ratio: 1 });
+  await expect(follow).toBeInViewport({ ratio: 1 });
+  await follow.click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Your best day');
+});

@@ -14,11 +14,13 @@ export const mono = Platform.select({
 export type Icon = React.ComponentProps<typeof Feather>['name'];
 
 export function Button({
+  ref,
   text,
   onPress,
   icon,
   tone = 'primary',
 }: {
+  ref?: React.Ref<React.ComponentRef<typeof Pressable>>;
   text: string;
   onPress: () => void;
   icon?: Icon;
@@ -27,6 +29,7 @@ export function Button({
   const color = tone === 'primary' ? 'white' : ink;
   return (
     <Pressable
+      ref={ref}
       accessibilityRole="button"
       accessibilityLabel={text}
       onPress={onPress}

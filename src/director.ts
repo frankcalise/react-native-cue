@@ -67,7 +67,12 @@ export function createDirector(): Director {
   }
 
   function publish(active?: ActiveCue) {
-    state = { ready: state.ready, screen: state.screen, active };
+    state = {
+      ready: state.ready,
+      screen: state.screen,
+      active,
+      ...(pending && { navigating: true }),
+    };
     listeners.forEach((listener) => listener());
   }
 

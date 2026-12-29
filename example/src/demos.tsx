@@ -10,6 +10,7 @@ import {
   memoryStorage,
   parseTours,
   useDirector,
+  useCueFocus,
   useReducedMotion,
   type CardProps,
   type Tour,
@@ -232,12 +233,22 @@ const night = {
   outline: gold,
   cardRadius: 28,
 };
-function customCard({ title, body, next, nextLabel, skip, skipLabel, upcoming }: CardProps) {
+function Milestone({ title, body, step }: CardProps) {
+  const heading = useCueFocus(step);
   return (
     <View style={{ backgroundColor: gold, padding: 22, gap: 13 }}>
       <Text style={[s.label, { color: ink }]}>★ MILESTONE</Text>
-      <Text style={s.title}>{title}</Text>
+      <Text ref={heading} accessible accessibilityRole="header" style={s.title}>
+        {title}
+      </Text>
       <Text style={[s.copy, { color: ink }]}>{body}</Text>
+    </View>
+  );
+}
+
+function customActions({ next, nextLabel, skip, skipLabel, upcoming }: CardProps) {
+  return (
+    <View style={{ backgroundColor: gold, paddingHorizontal: 22, paddingBottom: 22, gap: 13 }}>
       <Button text={nextLabel} onPress={next} />
       {upcoming && <Button text={skipLabel} tone="quiet" onPress={skip} />}
     </View>
@@ -322,7 +333,8 @@ export function Styles({ frame }: { frame: Frame }) {
             ? { outline: gold, cardRadius: 8 }
             : undefined
       }
-      renderCard={preset === 'Custom' ? customCard : undefined}
+      renderCard={preset === 'Custom' ? (props) => <Milestone {...props} /> : undefined}
+      renderActions={preset === 'Custom' ? customActions : undefined}
     >
       {frame(
         'Style studio',
@@ -381,9 +393,8 @@ export function Styles({ frame }: { frame: Frame }) {
           <Source>
             {preset === 'Custom'
               ? `<CueProvider tours={tours}
-  renderCard={({ title, next }) => (
-    <Button text={title} onPress={next}/>
-  )}>`
+  renderCard={p => <Milestone {...p} />}
+  renderActions={customActions}>`
               : preset === 'Midnight'
                 ? `<CueProvider tours={tours}
   theme={{
