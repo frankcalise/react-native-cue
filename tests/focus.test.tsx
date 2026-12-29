@@ -216,3 +216,42 @@ it('keeps the interactive target and its nested controls accessible, then restor
   expect(ui.getByText('Save')).toBeTruthy();
   expect(ui.getByText('Share')).toBeTruthy();
 });
+
+it.each(['done', 'skip'] as const)(
+  'focuses a result mounted just after %s on the destination screen',
+  async (action) => {
+    const director = createDirector();
+    const result = createRef<React.ComponentRef<typeof Text>>();
+    const focus = jest.mocked(AccessibilityInfo.sendAccessibilityEvent);
+    const oneStep = [{ ...tours[0], steps: [tours[0].steps[0]] }];
+    const app = (message?: string) => (
+      <CueProvider director={director} tours={oneStep} returnFocusRef={result}>
+        <Spotlight id="save" testID="save">
+          <Text>Save</Text>
+        </Spotlight>
+        {message && (
+          <Text accessible ref={result}>
+            {message}
+          </Text>
+        )}
+      </CueProvider>
+    );
+    const ui = await render(app());
+    await advance(450);
+    expect(ui.getByText('First')).toBeTruthy();
+    focus.mockClear();
+    await act(async () => {
+      if (action === 'done') director.next();
+      else director.skip();
+    });
+    // Expo Router publishes the result in a subsequent render.
+    await advance(80);
+    expect(result.current).toBeNull();
+    expect(focus).not.toHaveBeenCalled();
+    await ui.rerender(app(action === 'done' ? 'Guide complete' : 'Guide skipped'));
+    await advance(350);
+    expect(result.current).not.toBeNull();
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(focus).toHaveBeenCalledWith(result.current, 'focus');
+  },
+);
